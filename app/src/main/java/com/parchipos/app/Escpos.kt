@@ -71,77 +71,139 @@ object Escpos {
         return b
     }
 
+    /**
+     * The customer's bill, laid out like the restaurant's own billing
+     * software: logo and header centred, then name, date, order and bill
+     * number, the items in Item / Qty. / Price / Amount columns, the totals
+     * right-aligned with the GST split into CGST and SGST, and the grand total
+     * large. Special instructions print as Remarks at the foot.
+     */
     fun bill(shop: Prefs.Shop, sale: Sale): ByteArray {
         val w = cols(shop)
         val b = start(shop)
+        val rule = "-".repeat(w)
 
-        // Double height only, never double width: the name stays on one line.
         b.center()
-        if (shop.brand) b.image(Wordmark.escpos(dots(shop)))
-        else if (shop.name.isNotBlank()) b.bold(true).size(0x01).line(shop.name.take(w)).size(0).bold(false)
-        if (shop.address.isNotBlank()) wrap(shop.address, w).forEach { b.line(it) }
-        val contact = listOfNotNull(
-            shop.phone.takeIf { it.isNotBlank() }?.let { "Ph: $it" },
-            shop.gstin.takeIf { it.isNotBlank() }?.let { "GSTIN: $it" },
-        ).joinToString("  ")
-        if (contact.isNotEmpty()) wrap(contact, w).forEach { b.line(it) }
-
-        b.left().line("-".repeat(w))
-        b.bold(true).size(0x01).line(row2("TOKEN ${sale.label}", dateTime(sale.time), w)).size(0).bold(false)
-        b.line(row2("Bill ${sale.id}", sale.customer, w))
-        // From the first Parchi Cloud connection on: the GST-style invoice number.
-        sale.invoiceNo?.let { b.line("Invoice $it") }
-        sale.table?.let { b.line(row2("Table $it", sale.covers?.let { n -> "$n guests" } ?: "", w)) }
-        // Counter bills: tables and platform orders already say how the food goes.
-        if (sale.table == null && sale.channel == null) when (sale.type) {
-            OrderType.DINE_IN -> b.line("Dine In")
-            OrderType.TAKEAWAY -> b.line("Takeaway")
+        if (shop.brand) b.image(Logo.escpos(shop.logoPath, dots(shop)))
+        // The brand under the logo too, as text: the logo may be a picture without it.
+        if (shop.name.isNotBlank() && !(shop.brand && shop.logoPath.isBlank())) {
+            b.bold(true).size(0x01).line(shop.name.take(w)).size(0).bold(false)
         }
-        b.line("-".repeat(w))
+        // The name the GSTIN is registered to, when it isn't the brand ("Punjabi Rasoi Foods" for "Scoops & Sips").
+        if (shop.legalName.isNotBlank() && !shop.legalName.equals(shop.name, ignoreCase = true)) wrap(shop.legalName, w).forEach { b.bold(true).line(it).bold(false) }
+        if (shop.address.isNotBlank()) wrap(shop.address, w).forEach { b.line(it) }
+        if (shop.phone.isNotBlank()) wrap("Phone: ${shop.phone}", w).forEach { b.line(it) }
+        if (shop.registered) {
+            b.line("GSTIN: ${shop.gstin}")
+            b.line("State: ${shop.state} (${shop.stateCode})")
+        }
 
-        // Columns: item (variable) | qty (3) | rate (6) | amount (8)
-        val qtyW = 3
-        val rateW = 6
+        b.left().line(rule)
+        // A registered shop's bill is a tax invoice (GST rule 46), for a counter sale a B2C one.
+        if (shop.registered) b.center().bold(true).line("TAX INVOICE").bold(false).left().line(rule)
+        b.line(if (sale.customerPhone.isNotBlank()) row2("Name: ${sale.customer}", "Ph: ${sale.customerPhone}", w) else "Name: ${sale.customer}")
+        b.line(rule)
+        // How the order goes: the table, the platform, or dine-in / takeaway at the counter.
+        val how = when {
+            sale.table != null -> "Dine In: ${sale.table}"
+            sale.channel != null -> channelName(sale.channel) + (sale.channelOrderId?.let { " #$it" } ?: "")
+            sale.type == OrderType.DINE_IN -> "Dine In"
+            sale.type == OrderType.TAKEAWAY -> "Takeaway"
+            else -> ""
+        }
+        b.bold(true).line(row2("Date: ${dateTime(sale.time)}", how, w)).bold(false)
+        b.line(row2("Cashier: ${sale.origin.ifBlank { "biller" }}", "Bill No.: ${sale.invoiceNo ?: sale.id}", w))
+        // The counter calls the order by its token.
+        if (sale.table == null) b.bold(true).line(row2("Token: ${sale.label}", sale.covers?.let { "$it guests" } ?: "", w)).bold(false)
+        else sale.covers?.let { b.line("Guests: $it") }
+        // Sold over the counter in the shop's own state: CGST + SGST, never IGST.
+        if (shop.registered) b.line("Place of Supply: ${shop.state} (${shop.stateCode})")
+        b.line(rule)
+
+        // Columns: item (the rest) | Qty. (4) | Price (7) | Amount (8)
+        val qtyW = 4
+        val rateW = 7
         val amtW = 8
         val nameW = w - qtyW - rateW - amtW - 3
-        b.bold(true)
-            .line("Item".padEnd(nameW) + " " + "Qty".padStart(qtyW) + " " + "Rate".padStart(rateW) + " " + "Amt".padStart(amtW))
-            .bold(false)
+        b.line("Item".padEnd(nameW) + " " + "Qty.".padStart(qtyW) + " " + "Price".padStart(rateW) + " " + "Amount".padStart(amtW))
+        b.line(rule)
         for (l in sale.lines) {
             val names = wrap(l.name, nameW)
             b.line(
                 names.first().padEnd(nameW) + " " +
                     l.qty.toString().padStart(qtyW) + " " +
-                    plain(l.price).padStart(rateW) + " " +
-                    plain(l.amount).padStart(amtW)
+                    Sales.money(if (l.foc != null) l.mrp ?: 0.0 else l.price).padStart(rateW) + " " +
+                    (if (l.foc != null) "FREE" else Sales.money(l.amount)).padStart(amtW)
             )
             names.drop(1).forEach { b.line("  $it") }
             if (l.note.isNotBlank()) wrap("> ${l.note}", w - 2).forEach { b.line("  $it") }
         }
-        b.line("-".repeat(w))
+        b.line(rule)
 
-        if (sale.discount > 0 || sale.serviceCharge > 0) b.line(row2("Subtotal", Sales.money(sale.subtotal), w))
+        // Totals, right-aligned under the amounts.
+        val valW = 10
+        fun right(label: String, value: String) = b.line(label.padStart(w - valW - 1).takeLast(w - valW - 1) + " " + value.padStart(valW))
+        right("Total Qty: ${sale.itemCount}   Sub Total", Sales.money(sale.subtotal))
         if (sale.discount > 0) {
-            b.line(row2("Discount" + if (sale.discountReason.isNotBlank()) " (${sale.discountReason})" else "", "-" + Sales.money(sale.discount), w))
+            right("Discount" + if (sale.discountReason.isNotBlank()) " (${sale.discountReason.take(16)})" else "", "-" + Sales.money(sale.discount))
         }
-        // With its GST, so Subtotal + Service charge = Total (prices include tax).
-        if (sale.serviceCharge > 0) b.line(row2("Service charge ${plain(sale.serviceChargePct)}%", Sales.money(sale.serviceCharge), w))
-        b.bold(true).size(0x01)
-            .line(row2("TOTAL (${sale.itemCount} ${if (sale.itemCount == 1) "item" else "items"})", "Rs." + Sales.money(sale.total), w))
-            .size(0).bold(false)
+        if (sale.serviceCharge > 0) right("Service charge ${plain(sale.serviceChargePct)}%", Sales.money(sale.serviceCharge))
+        // GST in the prices, split half and half as CGST and SGST, rate by rate. Only for a registered shop.
+        if (shop.registered) {
+            val g = gst(shop, sale)
+            right("Taxable Value", Sales.money(Protocol.rupees(g.taxable)))
+            g.byRate.forEach { (rate, tax) ->
+                val half = tax / 2
+                right("CGST @ ${pct(rate / 2)}%", Sales.money(Protocol.rupees(tax - half)))
+                right("SGST @ ${pct(rate / 2)}%", Sales.money(Protocol.rupees(half)))
+            }
+        }
+        b.line(rule)
+        b.bold(true).size(0x01).line(row2("Grand Total", "Rs." + Sales.money(sale.total), w)).size(0).bold(false)
+        b.line(rule)
         val paid = when {
             sale.unsettled -> "To pay: Rs." + Sales.money(sale.total)
             sale.onCredit -> "On credit - to pay"
             sale.online -> "Paid on " + channelName(sale.channel) + (sale.channelOrderId?.let { " #$it" } ?: "")
+            // "Paid: Cash Rs.100.00 + UPI Rs.79.00"
+            sale.payment == SPLIT -> "Paid: " + sale.splitText { "Rs." + Sales.money(it) }
             else -> "Paid: ${sale.payment}"
         }
-        b.line(row2(paid, if (shop.gstin.isNotBlank()) "Incl. of GST" else "", w))
+        wrap(paid, w).forEach { b.line(it) }
+        if (sale.remark.isNotBlank()) wrap("Remarks: ${sale.remark}", w).forEach { b.line(it) }
         if (sale.voided) b.bold(true).line("*** VOID: ${sale.voidReason} ***").bold(false)
 
+        if (shop.registered) {
+            b.line(rule)
+            b.line("Prices are inclusive of GST.")
+            if (shop.sac.isNotBlank()) b.line("SAC ${shop.sac}: Restaurant service")
+        }
+
         b.center()
-        wrap(shop.footer.ifBlank { "Thank you! Visit again." }, w).forEach { b.line(it) }
+        wrap(shop.footer.ifBlank { "Thanks For Visit" }, w).forEach { b.line(it) }
         b.cut()
         return b.bytes()
+    }
+
+    /** A bill's GST: the value before tax, and the tax at each rate, paise. Prices include the tax. */
+    data class Gst(val taxable: Long, val tax: Long, val byRate: List<Pair<Double, Long>>)
+
+    /**
+     * Works a bill's GST out the way the server does ([Protocol.billTotals]: the
+     * discount spread over the lines, the tax taken out of each), with each line
+     * at its own rate or, on a bill rung up before the shop's rate was set, the
+     * shop's ([Prefs.Shop.rateFor]). A free line has no value and no tax.
+     */
+    fun gst(shop: Prefs.Shop, sale: Sale): Gst {
+        val rates = sale.lines.map { shop.rateFor(it.taxRate) }
+        val t = Protocol.billTotals(
+            sale.lines.mapIndexed { i, l -> Protocol.Line(Protocol.paise(l.price), l.qty, rates[i]) },
+            Protocol.paise(sale.discount), true, sale.serviceChargePct,
+        )
+        val byRate = sale.lines.indices.groupBy { rates[it] }.toSortedMap()
+            .map { (rate, idx) -> rate to idx.sumOf { t.lines.getOrNull(it)?.tax ?: 0L } }
+            .filter { it.first > 0 && it.second > 0 }
+        return Gst(t.total - t.tax, t.tax, byRate)
     }
 
     /**
@@ -187,6 +249,13 @@ object Escpos {
         b.size(0).bold(false).font(shop.small)
 
         b.line("-".repeat(w))
+        // Special instructions for the whole order, at the foot where the cook looks last.
+        if (sale.remark.isNotBlank()) {
+            b.font(false).bold(true).size(0x01)
+            wrap("REMARKS: ${sale.remark}", big).forEach { b.line(it) }
+            b.size(0).bold(false).font(shop.small)
+            b.line("-".repeat(w))
+        }
         b.line(row2("${sale.itemCount} items", "Bill ${sale.id}", w))
         b.cut()
         return b.bytes()
@@ -218,6 +287,12 @@ object Escpos {
         }
         b.size(0).bold(false).font(shop.small)
         b.line("-".repeat(w))
+        if (round.remark.isNotBlank()) {
+            b.font(false).bold(true).size(0x01)
+            wrap("REMARKS: ${round.remark}", big).forEach { b.line(it) }
+            b.size(0).bold(false).font(shop.small)
+            b.line("-".repeat(w))
+        }
         b.line(row2("${round.lines.sumOf { Math.abs(it.qty) }} items", covers?.let { "$it guests" } ?: "", w))
         b.cut()
         return b.bytes()
@@ -248,7 +323,7 @@ object Escpos {
     fun test(shop: Prefs.Shop): ByteArray {
         val w = cols(shop)
         val b = start(shop).center()
-        if (shop.brand) b.image(Wordmark.escpos(dots(shop)))
+        if (shop.brand) b.image(Logo.escpos(shop.logoPath, dots(shop)))
         return b.bold(true).size(0x01).line("TEST PRINT").size(0).bold(false)
             .line(dateTime(System.currentTimeMillis()))
             .line("-".repeat(w))
@@ -292,6 +367,9 @@ object Escpos {
     /** 60 rather than 60.00 — the column is narrow and paise are rare. */
     private fun plain(n: Double): String =
         if (n == Math.floor(n)) n.toLong().toString() else Sales.money(n)
+
+    /** 2.5, 9, 0.25: a rate without trailing zeros. */
+    private fun pct(n: Double): String = java.math.BigDecimal(n).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
     private fun dateTime(t: Long) = SimpleDateFormat("dd/MM/yy HH:mm", Locale.US).format(Date(t))
     private fun time(t: Long) = SimpleDateFormat("HH:mm", Locale.US).format(Date(t))

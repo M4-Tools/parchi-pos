@@ -172,6 +172,9 @@ class TablesActivity : ParchiActivity() {
             lines += ("● " + getString(R.string.tile_running, MainActivity.rs(s.sent), s.since?.let { duration(Cloud.now(this) - it) } ?: "")) to R.color.accent
             if (s.running.size > 1) lines += getString(R.string.tile_parties, s.running.size) to R.color.ink_soft
             if (s.covers > 0) lines += resources.getQuantityString(R.plurals.order_guests, s.covers, s.covers) to R.color.ink_soft
+            // Saved to the table with KOT off: the kitchen doesn't know yet.
+            val waiting = Kot.pending(this, Tables.rounds(this, s.running.map { it.id }.toSet())).sumOf { r -> r.lines.filter { it.qty > 0 }.sumOf { it.qty } }
+            if (waiting > 0) lines += ("! " + resources.getQuantityString(R.plurals.tile_kot_waiting, waiting, waiting)) to R.color.danger
         }
         for (b in s.toSettle) lines += ("₹ " + getString(R.string.tile_to_settle, MainActivity.rs(b.total))) to R.color.warn
         if (s.notOnBill > 0) lines += resources.getQuantityString(R.plurals.tile_not_on_bill, s.notOnBill, s.notOnBill) to R.color.danger

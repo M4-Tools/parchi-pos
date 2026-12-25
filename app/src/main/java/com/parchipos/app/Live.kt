@@ -124,6 +124,8 @@ object Live {
             PrintLog.append("Live update not applied: ${e.message}")
             return
         }
+        // A guest QR order prints the moment it lands; the pull that follows finds it already printed.
+        for (i in 0 until messages.length()) messages.getJSONObject(i).optJSONArray("records")?.let { QrKot.arrived(c, me, it) }
         SyncEngine.changed()
     }
 

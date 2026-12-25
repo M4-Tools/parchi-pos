@@ -111,6 +111,20 @@ class OrderActivity : ParchiActivity() {
         val billed = p.root.status == Tables.BILLED
         if (billed && p.unbilled.isNotEmpty()) body.addView(banner(resources.getQuantityString(R.plurals.order_late_rounds, p.unbilled.size, p.unbilled.size), R.color.danger))
         if (p.root.status == Tables.CANCELLED) body.addView(banner(p.root.cancelReason, R.color.ink_soft))
+        // Rounds saved with KOT off: the kitchen hasn't been told yet. One tap sends them all on one slip.
+        val waiting = if (p.root.status == Tables.CANCELLED) emptyList() else Kot.pending(this, p.rounds)
+        if (waiting.isNotEmpty()) {
+            val n = waiting.sumOf { r -> r.lines.filter { it.qty > 0 }.sumOf { it.qty } }
+            body.addView(banner(resources.getQuantityString(R.plurals.kot_waiting, n, n), R.color.warn))
+            body.addView(Button(this).apply {
+                text = getString(R.string.btn_print_kot)
+                isAllCaps = false
+                Type.size(this, Type.Role.TITLE)
+                setTextColor(getColor(R.color.on_accent))
+                setBackgroundResource(R.drawable.btn_primary)
+                setOnClickListener { printKot(p, name, waiting) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
+        }
 
         // What the next bill comes to, first: the question at a busy table.
         val (net, over) = Tables.net(p.unbilled)
@@ -138,7 +152,7 @@ class OrderActivity : ParchiActivity() {
                     val back = r.lines.all { it.qty < 0 }
                     if (!back) no++
                     val head = if (back) getString(R.string.round_takeback, time(r.time), r.origin) else getString(R.string.round_header, no, time(r.time), r.origin)
-                    body.addView(heading(head + if (!r.synced) "   " + getString(R.string.round_unsynced) else ""))
+                    body.addView(heading(head + (if (!r.synced) "   " + getString(R.string.round_unsynced) else "") + (if (r in waiting) "   " + getString(R.string.round_no_kot) else "")))
                     val onBill = r !in p.unbilled
                     r.lines.forEachIndexed { i, l ->
                         val row = lineRow(l, struck = l.qty < 0)
@@ -170,6 +184,20 @@ class OrderActivity : ParchiActivity() {
     }
 
     // ── actions ─────────────────────────────────────────────────────────
+
+    /** Every round still waiting for its KOT, on one kitchen slip. */
+    private fun printKot(p: Party, name: String, waiting: List<Tables.Round>) {
+        val slip = Kot.combined(waiting) ?: return
+        val no = p.rounds.count { r -> r.lines.any { it.qty > 0 } }
+        Printer.round(this, name, slip, no, p.orders.sumOf { it.covers ?: 0 }.takeIf { it > 0 }) { err ->
+            if (isFinishing) return@round
+            if (err == null) {
+                Kot.markPrinted(this, waiting.map { it.id })
+                Toast.makeText(this, getString(R.string.kot_printed, name), Toast.LENGTH_SHORT).show()
+                render()
+            } else Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show()
+        }
+    }
 
     /**
      * The bill: sync first so every device's rounds are in, then a preview with the
@@ -247,11 +275,25 @@ class OrderActivity : ParchiActivity() {
             buttons.addView(toggle)
         }
         box.addView(buttons)
+        // The guest's name and mobile number, for the bill and the customer list. Both optional.
+        val guestName = EditText(this).apply { hint = getString(R.string.hint_customer); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
+        val guestPhone = EditText(this).apply { hint = getString(R.string.hint_customer_phone); inputType = InputType.TYPE_CLASS_PHONE }
+        guestPhone.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (guestName.text.isNotBlank() || Contacts.normalize(s?.toString() ?: "").length != 10) return
+                Contacts.find(this@OrderActivity, s.toString())?.name?.takeIf { it.isNotBlank() }?.let { guestName.setText(it) }
+            }
+        })
+        box.addView(guestPhone, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        box.addView(guestName)
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.bill_preview_title, name))
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_print_bill) { _, _ ->
-                val sale = Tables.bill(this, p.root, name, net, p.unbilled.map { it.id }, discount, reason, pct, approvals)
+                val sale = Tables.bill(this, p.root, name, net, p.unbilled.map { it.id }, discount, reason, pct, approvals,
+                    customer = guestName.text.toString().trim(), customerPhone = Contacts.normalize(guestPhone.text.toString()))
                 Printer.sale(this, sale, true, false) { failed ->
                     if (failed.isNotEmpty() && !isFinishing) Toast.makeText(this, getString(R.string.reprint_failed, failed.joinToString("; ") { "${it.printer}: ${it.reason}" }), Toast.LENGTH_LONG).show()
                 }
@@ -481,11 +523,20 @@ class OrderActivity : ParchiActivity() {
 object TableUi {
     /** Settles a printed table bill: Cash, UPI, or on a customer's dues. */
     fun settle(a: Activity, sale: Sale, name: String, done: () -> Unit) {
-        val modes = listOf("CASH" to R.string.pay_cash, "UPI" to R.string.pay_upi, CREDIT to R.string.pay_credit)
+        val modes = listOf("CASH" to R.string.pay_cash, "UPI" to R.string.pay_upi, SPLIT to R.string.pay_split_long, CREDIT to R.string.pay_credit)
         AlertDialog.Builder(a)
             .setTitle(a.getString(R.string.settle_title, name, MainActivity.rs(sale.total)))
             .setItems(modes.map { a.getString(it.second) }.toTypedArray()) { _, i ->
                 val mode = modes[i].first
+                if (mode == SPLIT) {
+                    SplitPay.ask(a, sale.total) { parts ->
+                        Sales.settle(a, sale.uid, SPLIT, split = parts)
+                        Toast.makeText(a, a.getString(R.string.table_settled, name, sale.copy(payment = SPLIT, split = parts).splitText(MainActivity::rs)), Toast.LENGTH_SHORT).show()
+                        Sync.kick(a)
+                        done()
+                    }
+                    return@setItems
+                }
                 if (mode != CREDIT) {
                     Sales.settle(a, sale.uid, mode)
                     Toast.makeText(a, a.getString(R.string.table_settled, name, a.getString(modes[i].second)), Toast.LENGTH_SHORT).show()

@@ -86,11 +86,16 @@ object Manager {
      */
     fun approve(a: Activity, rule: String, onOk: (Approval?) -> Unit) {
         if (!Rules.needsPin(a, rule)) { onOk(null); return }
-        current(a)?.let { touch(); onOk(Approval(rule, it.staff, it.key, Cloud.now(a))); return }
-        askPin(a, a.getString(R.string.title_needs_manager), a.getString(R.string.needs_manager_body, actionName(a, rule)), MANAGERS) { staff, key ->
+        // A price change is the owner's alone; other actions take an owner or a manager.
+        val roles = if (rule == Rules.PRICE_EDIT) priceRoles(a) else MANAGERS
+        current(a)?.takeIf { it.staff.role in roles }?.let { touch(); onOk(Approval(rule, it.staff, it.key, Cloud.now(a))); return }
+        askPin(a, a.getString(if (roles == OWNERS) R.string.title_owner_pin else R.string.title_needs_manager), a.getString(R.string.needs_manager_body, actionName(a, rule)), roles) { staff, key ->
             onOk(Approval(rule, staff, key, Cloud.now(a)))
         }
     }
+
+    /** Who may change a price: owners, or managers where the outlet has no owner with a PIN. */
+    fun priceRoles(c: Context): Set<String> = if (CloudSetup.staff(c).any { it.role == "owner" }) OWNERS else MANAGERS
 
     /** Unlocks the edit screens for [roles]: at once if someone with that role already is. */
     fun unlock(a: Activity, roles: Set<String> = MANAGERS, onOk: (Session) -> Unit) {

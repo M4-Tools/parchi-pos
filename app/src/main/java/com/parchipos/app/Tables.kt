@@ -43,7 +43,13 @@ object Tables {
         fun toSaleLine(qty: Int = this.qty) = SaleLine(name, price, qty, note, itemId = itemId, variant = variant, custom = custom, taxRate = taxRate)
     }
 
-    data class Round(val id: String, val orderId: String, val deviceId: String?, val origin: String, val time: Long, val lines: List<Line>, val synced: Boolean)
+    data class Round(
+        val id: String, val orderId: String, val deviceId: String?, val origin: String, val time: Long, val lines: List<Line>, val synced: Boolean, val remark: String = "",
+        /** False for a round saved to the table without its KOT; [Kot] prints it later. */
+        val kot: Boolean = true,
+        /** Where it came from: "qr" for a guest's QR order (OmniPOS), else empty. */
+        val source: String = "",
+    )
 
     data class Order(
         val id: String,
@@ -126,7 +132,8 @@ object Tables {
         if (orderId !in orderIds) return@mapNotNull null
         val arr = d.optJSONArray("lines") ?: JSONArray()
         Round(r.id, orderId, d.optStringOrNull("deviceId"), d.optString("origin", ""), d.optLong("time"),
-            (0 until arr.length()).map { lineFrom(arr.getJSONObject(it)) }, synced = r.seq > 0 && !r.dirty)
+            (0 until arr.length()).map { lineFrom(arr.getJSONObject(it)) }, synced = r.seq > 0 && !r.dirty, remark = d.optString("remark", ""),
+            kot = d.optBoolean("kot", true), source = d.optString("source", ""))
     }.sortedWith(compareBy<Round> { it.time }.thenBy { it.id })
 
     private fun lineFrom(l: JSONObject) = Line(
@@ -222,15 +229,18 @@ object Tables {
     }
 
     /** Sends [lines] to the kitchen as one round of [orderId]. */
-    fun send(c: Context, orderId: String, lines: List<Line>, approvals: List<Manager.Approval> = emptyList()): Round {
+    fun send(c: Context, orderId: String, lines: List<Line>, approvals: List<Manager.Approval> = emptyList(), remark: String = "", kot: Boolean = true): Round {
         val me = Cloud.me(c) ?: error("not connected")
         val now = Cloud.now(c)
         val id = newId("rnd_")
         val data = JSONObject().put("orderId", orderId).put("deviceId", me.deviceId).put("origin", me.name)
             .put("time", now).put("day", day(now)).put("lines", JSONArray().apply { lines.forEach { put(lineJson(it)) } })
+        if (remark.isNotBlank()) data.put("remark", remark)
+        // Saved without its KOT: other devices show it as waiting for the kitchen too.
+        if (!kot) data.put("kot", false)
         if (approvals.isNotEmpty()) data.put("approvals", JSONArray().apply { approvals.forEach { put(it.toJson(id)) } })
         Store.saveRecord(c, Store.Rec("round", id, data, outletId = me.outletId, updatedAt = now, dirty = true))
-        return Round(id, orderId, me.deviceId, me.name, now, lines, synced = false)
+        return Round(id, orderId, me.deviceId, me.name, now, lines, synced = false, remark = remark, kot = kot)
     }
 
     private fun lineJson(l: Line) = JSONObject().apply {
@@ -281,6 +291,7 @@ object Tables {
     fun bill(
         c: Context, root: Order, tableName: String, net: List<Net>, roundIds: List<String>,
         discount: Double, discountReason: String, serviceChargePct: Double, approvals: List<Manager.Approval>,
+        customer: String = "", customerPhone: String = "",
     ): Sale = Store.tx(c) {
         val me = Cloud.me(c) ?: error("not connected")
         val all = orders(c).associateBy { it.id }
@@ -292,13 +303,15 @@ object Tables {
         val uid = UUID.randomUUID().toString()
         val sale = Sale(
             uid = uid, id = Sales.billId(now, letter, token), token = token, letter = letter, time = now, updatedAt = now,
-            lines = net.map { it.line.toSaleLine(it.qty) }, payment = "", customer = "",
+            lines = net.map { it.line.toSaleLine(it.qty) }, payment = "", customer = customer.take(60), customerPhone = customerPhone,
             discount = discount, discountReason = discountReason,
             deviceId = me.deviceId, origin = me.name, invoiceNo = Cloud.nextInvoice(c, today),
             approvals = approvals.map { ApprovalNote.from(it.toJson(uid)) },
             orderId = root.id, table = tableName, roundIds = roundIds,
             covers = party.sumOf { it.covers ?: 0 }.takeIf { it > 0 }, serviceChargePct = serviceChargePct,
             orderType = OrderType.DINE_IN,
+            // Each round's special instructions, so the bill's Remarks match what the kitchen was told.
+            remark = rounds(c, party.map { it.id }.toSet()).filter { it.id in roundIds }.map { it.remark }.filter { it.isNotBlank() }.distinct().joinToString("; "),
         )
         Sales.record(c, sale)
         for (o in party) edit(c, o, setOf("status")) { d ->

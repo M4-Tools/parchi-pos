@@ -43,6 +43,8 @@ object Rules {
     /** Whether [rule] needs a PIN at the moment it is used. */
     fun needsPin(c: Context, rule: String): Boolean {
         if (!Cloud.connected(c)) return false
+        // Prices are the owner's (their decision, not a till rule): always a PIN on a connected device.
+        if (rule == PRICE_EDIT) return true
         val set = Cloud.rules(c)?.optString(rule)?.takeIf { it == ALLOW || it == MANAGER }
         return (set ?: DEFAULTS[rule] ?: ALLOW) == MANAGER
     }

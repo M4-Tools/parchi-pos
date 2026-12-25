@@ -44,6 +44,8 @@ class MenuEditor(
     /** After a save or a delete: show the menu again. */
     private val done: () -> Unit,
     private val confirmDelete: (MenuItem) -> Unit,
+    /** Runs a price change as the owner (a manager where the outlet has no owner PIN). */
+    private val asOwner: (() -> Unit) -> Unit = asManager,
 ) {
     private fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
     private val match = LinearLayout.LayoutParams.MATCH_PARENT
@@ -342,7 +344,10 @@ class MenuEditor(
                 }
             }
             d.dismiss()
-            asManager {
+            // A changed price, at the counter or on a platform, is the owner's to make; a new item's first price isn't a change.
+            val priceChanged = existing != null && (existing.price != price || existing.variants.map { it.label to it.price } != variants.map { it.label to it.price } ||
+                prices.any { (ch, p) -> p != Menu.platformPriceOf(existing, ch) })
+            (if (priceChanged) asOwner else asManager) {
                 val id = existing?.id ?: Menu.newId()
                 Menu.upsert(a, MenuItem(id, n, price, category.text.toString().trim(), variants))
                 if (prices.isNotEmpty()) Menu.setPlatformPrices(a, id, prices)
@@ -521,7 +526,7 @@ class MenuEditor(
                 // Only what changed is written, so untouched items stay as they were.
                 if (p != Menu.platformPriceOf(item, key) || copy?.isChecked == true) changed[item.id] = p
             }
-            asManager {
+            (if (changed.isEmpty()) asManager else asOwner) {
                 for ((id, p) in changed) Menu.setPlatformPrices(a, id, if (copy?.isChecked == true && other != null) mapOf(key to p, other.key to p) else mapOf(key to p))
             }
             d.dismiss()

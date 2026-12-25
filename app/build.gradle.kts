@@ -11,8 +11,8 @@ android {
         applicationId = "com.parchipos.app"
         minSdk = 24          // Android 7 — covers any phone still behind a counter
         targetSdk = 34
-        versionCode = 25
-        versionName = "0.13.3"
+        versionCode = 32
+        versionName = "0.20.0"
     }
 
     /*

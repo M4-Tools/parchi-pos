@@ -81,9 +81,9 @@
     <string name="section_bills">BILLS</string>
     <string name="no_bills">No bills on this day.</string>
     <string name="bill_title">Token %1$s · %2$s</string>
-    <string name="reprint_both">Reprint bill &amp; parchi</string>
+    <string name="reprint_both">Reprint bill &amp; KOT</string>
     <string name="reprint_bill">Reprint bill only</string>
-    <string name="reprint_parchi">Reprint parchi only</string>
+    <string name="reprint_parchi">Print KOT only</string>
     <string name="void_bill">Void bill</string>
     <string name="restore_bill">Restore bill</string>
     <string name="change_date">Change date</string>
@@ -119,8 +119,8 @@
     <string name="label_paper">Paper</string>
     <string name="paper_80">80 mm</string>
     <string name="paper_58">58 mm</string>
-    <string name="label_print_parchi">Print a kitchen parchi with every bill</string>
-    <string name="label_print_brand">Print the Scoops &amp; Sips logo on the bill</string>
+    <string name="label_print_parchi">Print the KOT (kitchen parchi) by default. Each order on the till can still turn it off or on.</string>
+    <string name="label_print_brand">Print the logo on the bill</string>
     <string name="label_small_print">Small print (shorter slips, less paper)</string>
     <string name="btn_test_bill">Test bill printer</string>
     <string name="btn_test_kitchen">Test kitchen printer</string>
@@ -147,10 +147,10 @@
     <string name="slip_parchi">Parchi</string>
     <string name="slip_failed">%1$s on %2$s: %3$s</string>
     <string name="hint_test">A Wi-Fi printer must be on the same network as this device. Pair a Bluetooth printer in Android\'s Bluetooth settings first (the PIN is usually 0000 or 1234), then choose it here.</string>
-    <string name="label_shop_name">Shop name</string>
+    <string name="label_shop_name">Brand name (on top of the bill)</string>
     <string name="label_address">Address</string>
     <string name="label_phone">Phone</string>
-    <string name="label_gstin">GSTIN (optional)</string>
+    <string name="label_gstin">GSTIN (with it the bill prints as a tax invoice)</string>
     <string name="label_footer">Footer line</string>
     <string name="hint_footer">Thank you! Visit again.</string>
     <string name="toast_saved">Saved</string>
@@ -172,6 +172,15 @@
     <!-- Credit (udhaar), discount, void reason, save custom item -->
     <string name="btn_ledger">Dues</string>
     <string name="pay_credit">Credit</string>
+    <string name="pay_split">Split</string>
+    <string name="pay_split_long">Split: part Cash, part UPI</string>
+    <string name="split_title">Part Cash, part UPI</string>
+    <string name="split_total">Bill %1$s. How much in cash?</string>
+    <string name="split_cash_hint">Cash received (₹)</string>
+    <string name="split_upi_rest">Rest by UPI: %1$s</string>
+    <string name="split_upi_unknown">The rest is taken by UPI.</string>
+    <string name="split_err">Cash must be more than ₹0 and less than %1$s</string>
+    <string name="split_paid_line">Paid: %1$s</string>
     <string name="hint_customer_credit">Customer name (needed for credit)</string>
     <string name="err_credit_name">Credit needs the customer\'s name</string>
     <string name="err_credit_needs_name">This bill has no customer name, so it cannot go on credit.</string>
@@ -538,7 +547,7 @@
     <string name="order_type_title">Token %1$s is</string>
     <string name="order_type_changed">Token %1$s is now %2$s</string>
     <string name="counter_default_type">Counter bills start as</string>
-    <string name="counter_default_type_hint">The cashier can switch each order between Dine-in and Takeaway. Table bills are always dine-in, Swiggy and Zomato orders delivery.</string>
+    <string name="counter_default_type_hint">Dine-in unless the cashier taps Takeaway, so packing is only counted when chosen. Table bills are always dine-in, Swiggy and Zomato orders delivery. Any bill can be changed later in Sales.</string>
 
     <!-- Wastage -->
     <string name="section_wastage">WASTAGE</string>
@@ -598,6 +607,8 @@
     <string name="payout_line_gross">= Order value: %1$s</string>
     <string name="payout_line_commission">− Commission: %1$s</string>
     <string name="payout_line_fees">− Other fees: %1$s</string>
+    <string name="btn_export_wastage">Export wastage (CSV)</string>
+    <string name="wastage_export_none">No wastage recorded yet.</string>
     <string name="payout_line_gst">− GST on commission and fees: %1$s</string>
     <string name="payout_line_tds">− TDS: %1$s</string>
     <string name="payout_line_expected">Expected payout: %1$s</string>
@@ -679,4 +690,414 @@
     <string name="blank_keeps_menu">Blank keeps the menu price</string>
     <string name="blank_keeps">Blank keeps the %1$s price</string>
     <string name="platform_list_help">%1$s. Paste list fills the boxes from lines like “Veg Momos = Half 160 / Full 290”.</string>
+    <!-- Change platform -->
+    <string name="change_platform">Change platform (now %1$s)</string>
+    <string name="change_platform_title">Bill %1$s: move to</string>
+    <string name="platform_changed">Bill %1$s is now %2$s, total %3$s</string>
+    <string name="no_other_platform">No other platform or restaurant is set up.</string>
+
+    <!-- Zomato GST on top, Grow Maxx -->
+    <string name="ads_switch_on">Grow Maxx ads %1$s: ON (tap to turn off)</string>
+    <string name="ads_switch_off">Grow Maxx ads %1$s: OFF (tap to turn on)</string>
+    <string name="terms_fees_on_gst">Fees charged on price plus %1$s GST the customer pays</string>
+    <string name="terms_ads_on">Ads %1$s of order value + GST, from %2$s</string>
+    <string name="terms_ads_off">Ads %1$s: off</string>
+    <string name="payout_line_ads">− Ads (Grow Maxx): %1$s</string>
+    <string name="payout_without_ads">Without ads it would have been: %1$s</string>
+    <string name="payout_with_ads">With ads it would have been: %1$s</string>
+    <string name="terms_label_fees_on_gst">GST added on top for the customer, fees charged on it too (%) — Zomato 5</string>
+    <string name="terms_label_ads">Ads, % of order value (Grow Maxx)</string>
+    <string name="terms_label_ads_on">Ads running</string>
+    <string name="terms_label_ads_from">Ads from (YYYY-MM-DD)</string>
+    <string name="err_ads_from">A date like 2026-11-24</string>
+
+    <!-- Add-ons and freebies at the till -->
+    <string name="foc_rate">FREE (worth %1$s)</string>
+    <string name="foc_name">%1$s (FOC)</string>
+    <string name="cart_more_freebie">Freebie (FOC)…</string>
+    <string name="cart_more_make_free">Make an item free…</string>
+    <string name="offer_hint">🎁 Offer reached: %1$s — tap to add</string>
+    <string name="no_offers">No freebie offers here. Set them up in Menu → Offers &amp; freebies.</string>
+    <string name="offer_needs">%1$s (needs %2$s more)</string>
+    <string name="make_free_title">Which item is free?</string>
+    <string name="make_free_confirm">Why is %1$s free?</string>
+    <string name="make_free_ok">Make free</string>
+    <string name="no_addons">No add-ons yet. Put them in a menu category named Add-ons.</string>
+    <string name="addon_title">Add-on for %1$s</string>
+    <string name="addon_for">for %1$s</string>
+
+    <!-- Offers & freebies in Menu -->
+    <string name="offers_button">Offers &amp; freebies</string>
+    <string name="offers_title">Offers &amp; freebies</string>
+    <string name="offers_empty">No offers yet. Add one: a free item on bills above an amount.</string>
+    <string name="offer_add">Add offer</string>
+    <string name="offer_edit_title">Offer</string>
+    <string name="offer_label_name">Offer name (shown on the bill)</string>
+    <string name="offer_label_item">Free item</string>
+    <string name="offer_pick_item">Pick the free item</string>
+    <string name="offer_label_min">Minimum bill, ₹ (0 for any bill)</string>
+    <string name="offer_label_where">Runs on</string>
+    <string name="offer_where_all">Everywhere</string>
+    <string name="offer_where_counter">Counter only</string>
+    <string name="offer_label_active">Active</string>
+    <string name="offer_delete">Delete</string>
+    <string name="offer_row">%1$s — %2$s%3$s</string>
+    <string name="offer_row_min">, bills %1$s+</string>
+    <string name="offer_row_off">  (off)</string>
+    <string name="err_offer_item">Pick an item</string>
+    <!-- Special instructions, logo -->
+    <string name="btn_remark">+ Note</string>
+    <string name="btn_remark_on">Note: %1$s</string>
+    <string name="remark_title">Special instructions</string>
+    <string name="hint_remark">e.g. less spicy, no onion, pack separately</string>
+    <string name="btn_logo_change">Change logo…</string>
+    <string name="btn_logo_default">Use the built-in logo</string>
+    <string name="logo_saved">Logo saved. It prints at the top of every bill.</string>
+    <string name="logo_failed">Could not read that picture.</string>
+    <string name="logo_hint">A clear black-and-white logo prints best. Only the owner can change it.</string>
+    <string name="label_print_qr_orders">Print QR orders on this phone (guest orders from the table QR, accepted in OmniPOS)</string>
+    <string name="qr_kot_printed">QR order: %1$s round %2$d sent to the kitchen</string>
+    <string name="qr_kot_failed">QR order for %1$s did not print: %2$s</string>
+
+    <!-- KOT on each order, and table rounds saved without one -->
+    <string name="kot_on">✓ KOT</string>
+    <string name="kot_off">KOT off</string>
+    <string name="btn_print_kot">Print KOT</string>
+    <string name="round_no_kot">· KOT NOT PRINTED</string>
+    <string name="kot_printed">KOT for %1$s sent to the kitchen</string>
+
+    <!-- Customer name and mobile number on bills (CRM) -->
+    <string name="hint_customer_phone">Mobile no.</string>
+    <string name="customer_known">Returning customer: %1$s</string>
+    <string name="err_customer_phone">Enter a 10-digit mobile number, or leave it empty</string>
+    <string name="add_customer">Add customer name &amp; number</string>
+    <string name="edit_customer">Customer: %1$s</string>
+    <string name="customer_title">Customer on bill %1$s</string>
+    <string name="btn_customers">Customers</string>
+    <string name="title_customers">Customers</string>
+    <string name="hint_search_customers">Search name or number</string>
+    <string name="btn_export_customers">Export customers (CSV)</string>
+    <string name="customers_none">No customers yet. Type a mobile number with a bill to start the list.</string>
+    <string name="customer_no_name">(no name)</string>
+    <string name="customer_last">last %1$s</string>
+
+    <!-- Company and GST -->
+    <string name="label_legal_name">Registered name (as on the GST certificate)</string>
+    <string name="hint_legal_name">Leave empty if it is the brand name</string>
+    <string name="label_gst_state">State (place of supply)</string>
+    <string name="label_gst_rate">GST % in menu prices</string>
+    <string name="label_sac">SAC code</string>
+    <string name="gst_hint">Menu prices include GST. A restaurant pays 5%: the bill shows CGST 2.5% and SGST 2.5% taken out of the price, the taxable value, the place of supply and SAC 996331. An item with its own GST rate in the menu keeps that rate.</string>
+
+    <!-- Stock: counts, purchases, reconciliation -->
+    <string name="btn_stock">Stock &amp; purchases</string>
+    <string name="title_stock">Stock</string>
+    <string name="btn_count_opening">Count opening (start of day)</string>
+    <string name="btn_count_closing">Count closing (end of day)</string>
+    <string name="btn_purchase">+ Purchase entry</string>
+    <string name="btn_stock_items">Materials</string>
+    <string name="btn_export_stock">Export this day (CSV)</string>
+    <string name="stock_empty">No stock items yet. Add them under Stock items, or enter a purchase: a new name becomes a stock item. Link each one to the menu items that use it, so the day\'s sales come off it.</string>
+    <string name="stock_not_counted">Closing not counted yet for %1$d items.</string>
+    <string name="stock_short_value">short by %1$s</string>
+    <string name="stock_reconcile_heading">OPENING + BOUGHT + MADE − SOLD − WASTED − USED = CLOSING</string>
+    <string name="stock_purchases_heading">PURCHASES THIS DAY (TAP TO VOID)</string>
+    <string name="stock_not_counted_short">not counted</string>
+    <string name="stock_ok">✓ matches</string>
+    <string name="stock_short">short %1$s</string>
+    <string name="stock_excess">extra %1$s</string>
+    <string name="stock_opening_none">Opening: no count yet (taken as 0)</string>
+    <string name="stock_opening_counted">Opening: counted this morning</string>
+    <string name="stock_opening_from">Opening: closing count of %1$s</string>
+    <string name="stock_sum">%1$s + %2$s − %3$s − %4$s = %5$s</string>
+    <string name="stock_counted">counted %1$s</string>
+    <string name="stock_no_uses">not linked to the menu, so no sales come off it</string>
+    <string name="stock_edit_item">Edit stock item</string>
+    <string name="void_purchase_title">Void this purchase of %1$s?</string>
+    <string name="count_closing_title">Closing stock · %1$s</string>
+    <string name="count_opening_title">Opening stock · %1$s</string>
+    <string name="count_closing_hint">Count what is on the shelf. The grey number is what the day should leave; a box left empty keeps its count as it was.</string>
+    <string name="count_opening_hint">Count what is there before the day starts. Without it, the opening is last night\'s closing count.</string>
+    <string name="hint_stock_item">Stock item (Milk, Veg momos…)</string>
+    <string name="stock_unit">Unit: %1$s</string>
+    <string name="hint_purchase_qty">Quantity bought</string>
+    <string name="hint_purchase_cost">Total cost ₹ (optional)</string>
+    <string name="hint_supplier">Supplier (optional)</string>
+    <string name="hint_note_optional">Note (optional)</string>
+    <string name="purchase_title">Purchase · %1$s</string>
+    <string name="purchase_saved">Added %1$s %2$s of %3$s</string>
+    <string name="stock_new_item">New stock item</string>
+    <string name="stock_uses_heading">Older direct links to menu items (Recipes (BOM) is the place for new ones):</string>
+    <string name="stock_uses_none">None yet. Without one, sales don\'t come off this item.</string>
+    <string name="stock_add_use">+ Menu item that uses it</string>
+    <string name="stock_item_off">Stop counting</string>
+    <string name="stock_item_on">Count again</string>
+    <string name="stock_name_taken">There is a stock item with this name</string>
+    <string name="stock_pick_menu_item">Which menu item uses it?</string>
+    <string name="stock_use_qty">One %1$s takes how much (%2$s)?</string>
+    <string name="stock_any_size">Any size</string>
+
+    <!-- BOM: recipes and production batches -->
+    <string name="title_recipes">Recipes (BOM)</string>
+    <string name="btn_recipes">Recipes (BOM)</string>
+    <string name="btn_production">+ Production batch</string>
+    <string name="recipes_intro">What one sale of each dish takes from stock: every bill then takes it off by itself. Production recipes make semi-finished items (batter, gravy, dough) in batches.</string>
+    <string name="btn_import_recipes">Import recipes</string>
+    <string name="btn_export_recipes">Export recipes (CSV)</string>
+    <string name="hint_search_menu">Search dish or category</string>
+    <string name="recipes_production_heading">MADE HERE IN BATCHES</string>
+    <string name="recipes_menu_heading">MENU ITEMS</string>
+    <string name="recipes_coverage">%1$d of %2$d dishes have a recipe</string>
+    <string name="recipe_none">No recipe yet: tap to add one</string>
+    <string name="recipe_none_any">Optional: one recipe for every size without its own</string>
+    <string name="recipe_follows_any">Follows the any-size recipe (tap to give this size its own)</string>
+    <string name="recipe_size_own">its own recipe</string>
+    <string name="recipe_size_follows">follows any size</string>
+    <string name="recipe_size_none">no recipe</string>
+    <string name="recipe_new_semi">New semi-finished item</string>
+    <string name="hint_semi_name">Name (Waffle batter, Makhani gravy…)</string>
+    <string name="recipe_yield">makes %1$s %2$s</string>
+    <string name="recipe_yield_label">One batch makes (%1$s)</string>
+    <string name="recipe_menu_hint">For one sale of this dish:</string>
+    <string name="recipe_no_lines">No ingredients yet.</string>
+    <string name="recipe_add_line">+ Ingredient</string>
+    <string name="recipe_delete">Delete recipe</string>
+    <string name="hint_recipe_qty">Quantity</string>
+    <string name="hint_loss_pct">Loss % (frying, trimming; optional)</string>
+    <string name="recipe_unit_mismatch">This item is kept in %1$s: pick that or a unit that converts</string>
+    <string name="btn_pick_file">Pick a file</string>
+    <string name="btn_paste">Paste</string>
+    <string name="recipes_import_help">A CSV with one ingredient a row:\nrecipe_for, size, yield, ingredient, qty, unit, loss_pct\n\nrecipe_for is a dish (with its size, or blank for any size) or a semi-finished item made in batches. A new ingredient name becomes a stock item. Export recipes gives the same sheet to edit.</string>
+    <string name="recipes_imported">%1$d recipes saved, %2$d new stock items.</string>
+    <string name="production_none">No production recipe yet. Add a semi-finished item and its recipe under Recipes (BOM).</string>
+    <string name="production_pick">What was made?</string>
+    <string name="production_title">%1$s · %2$s</string>
+    <string name="hint_batches">How many batches</string>
+    <string name="hint_produced">Good output (%1$s)</string>
+    <string name="hint_spoiled">Spoiled in making (%1$s, optional)</string>
+    <string name="hint_spoiled_reason">Why spoiled (optional)</string>
+    <string name="production_takes">This takes from stock:</string>
+    <string name="production_saved">%1$s: %2$s %3$s of %4$s added to stock</string>
+    <string name="stock_batches_heading">PRODUCTION THIS DAY (TAP FOR DETAILS)</string>
+    <string name="batch_of_expected">of %1$s expected</string>
+    <string name="batch_spoiled">%1$s spoiled</string>
+    <string name="void_batch">Void batch</string>
+    <string name="void_batch_title">Void batch %1$s? Its ingredients go back and its output comes off.</string>
+    <string name="stock_sum_production">%1$s + %2$s bought + %3$s made − %4$s sold − %5$s wasted − %6$s used = %7$s</string>
+    <string name="stock_now_heading">IN STOCK NOW (SALES TAKEN OFF BY RECIPE)</string>
+    <string name="stock_negative">below zero: count it</string>
+    <string name="stock_reorder">reorder (under %1$s)</string>
+    <string name="stock_kind_raw">Bought in (raw) · tap for made here</string>
+    <string name="stock_kind_semi">Made here in batches (semi-finished) · tap for bought in</string>
+    <string name="stock_kind_semi_short">made here</string>
+    <string name="hint_reorder">Reorder when at or under (optional)</string>
+
+    <!-- Kitchen: KOT times -->
+    <string name="title_kitchen">Kitchen</string>
+    <string name="btn_kitchen">Kitchen (KOT times)</string>
+    <string name="kds_target">Target %1$d min</string>
+    <string name="kds_target_title">Minutes a KOT should take</string>
+    <string name="kds_summary">%1$d open · %2$d ready · average %3$s min · %4$d late</string>
+    <string name="kds_open">Open (%1$d)</string>
+    <string name="kds_done">Ready (%1$d)</string>
+    <string name="kds_none_open">No KOTs waiting.</string>
+    <string name="kds_none_done">Nothing marked ready yet today.</string>
+    <string name="kds_sent">KOT %1$s</string>
+    <string name="kds_started">started %1$s</string>
+    <string name="kds_ready_at">ready %1$s</string>
+    <string name="kds_remark">Remarks: %1$s</string>
+    <string name="kds_start">Start</string>
+    <string name="kds_ready">Ready</string>
+    <string name="kds_undo_ready">Not ready yet</string>
+
+    <!-- Reports -->
+    <string name="title_reports">Reports</string>
+    <string name="btn_reports">Reports</string>
+    <string name="range_today">Today</string>
+    <string name="range_yesterday">Yesterday</string>
+    <string name="range_week">Week</string>
+    <string name="range_month">Month</string>
+    <string name="range_from">From</string>
+    <string name="range_to">To</string>
+    <string name="reports_working">Working it out…</string>
+    <string name="rep_sales">Sales</string>
+    <string name="rep_bills">Bills</string>
+    <string name="rep_avg_bill">Average bill</string>
+    <string name="rep_gst">GST in it</string>
+    <string name="rep_cash">Cash</string>
+    <string name="rep_upi">UPI</string>
+    <string name="rep_credit">On credit</string>
+    <string name="rep_online">Swiggy / Zomato</string>
+    <string name="rep_kot_avg">Average KOT time</string>
+    <string name="rep_minutes">%1$s min</string>
+    <string name="rep_kot_late">Late KOTs</string>
+    <string name="rep_purchases">Purchases</string>
+    <string name="rep_consumed">Stock consumed (at cost)</string>
+    <string name="rep_discounts">Discounts %1$s</string>
+    <string name="rep_unsettled">Not settled %1$s</string>
+    <string name="rep_voided">%1$d voided</string>
+    <string name="rep_taxable">Taxable %1$s</string>
+    <string name="rep_top_items">TOP ITEMS</string>
+    <string name="rep_downloads_sales">DOWNLOAD · SALES</string>
+    <string name="rep_downloads_stock">DOWNLOAD · STOCK</string>
+    <string name="rep_downloads_other">DOWNLOAD · OTHER</string>
+    <string name="rep_dl_register">Sales register</string>
+    <string name="rep_dl_register_hint">One row a bill: invoice no., customer, payment, taxable value, CGST, SGST, total</string>
+    <string name="rep_dl_items">Item-wise sales</string>
+    <string name="rep_dl_items_hint">Each dish: quantity, amount, freebies</string>
+    <string name="rep_dl_gst">GST summary</string>
+    <string name="rep_dl_gst_hint">By day and rate: taxable value, CGST, SGST (for GSTR-1 and 3B)</string>
+    <string name="rep_dl_payments">Payments by day</string>
+    <string name="rep_dl_payments_hint">Cash, UPI, credit, platforms, discounts</string>
+    <string name="rep_dl_bill_lines">Sales, line by line</string>
+    <string name="rep_dl_bill_lines_hint">Every item line of every bill (the dashboard export)</string>
+    <string name="rep_dl_consumption">Consumption</string>
+    <string name="rep_dl_consumption_hint">Each stock item used by sales (by recipe), wastage and production, with its value</string>
+    <string name="rep_dl_stock">Stock register</string>
+    <string name="rep_dl_stock_hint">Each day: opening, bought, made, sold, wasted, closing, counted, variance</string>
+    <string name="rep_dl_levels">Stock now</string>
+    <string name="rep_dl_levels_hint">What is in stock, and what to reorder</string>
+    <string name="rep_dl_purchases">Purchases</string>
+    <string name="rep_dl_purchases_hint">What came in, from whom, at what price</string>
+    <string name="rep_dl_production">Production batches</string>
+    <string name="rep_dl_production_hint">Batches made: expected, produced, spoiled, ingredients, cost</string>
+    <string name="rep_dl_wastage">Wastage</string>
+    <string name="rep_dl_wastage_hint">What was thrown away, and why</string>
+    <string name="rep_dl_kot">KOT times</string>
+    <string name="rep_dl_kot_hint">Each KOT: sent, started, ready, minutes, late</string>
+    <string name="rep_dl_expenses">Expenses</string>
+    <string name="rep_dl_expenses_hint">What was paid out, by category</string>
+    <string name="rep_dl_customers">Customers</string>
+    <string name="rep_dl_customers_hint">Name, mobile, visits, spent</string>
+
+    <!-- Recipe versions -->
+    <string name="recipe_version_line">Version %1$d · %2$s</string>
+    <string name="recipe_from_start">in force from the start</string>
+    <string name="recipe_from_day">from %1$s</string>
+    <string name="recipe_upcoming">starts later</string>
+    <string name="recipe_saved_by">by %1$s (%2$s)</string>
+    <string name="recipe_saved_at">saved %1$s</string>
+    <string name="recipe_in_force">IN FORCE TODAY</string>
+    <string name="recipe_history_link">History of this recipe ›</string>
+    <string name="recipe_history_title">History · %1$s</string>
+    <string name="btn_recipe_changes">Recipe change history</string>
+    <string name="recipe_save_title">Save a new version of %1$s?</string>
+    <string name="recipe_remove_title">Remove the recipe of %1$s?</string>
+    <string name="recipe_effective_help">The old version stays, and every day before this one keeps using it, so past stock and consumption don\'t change.</string>
+    <string name="recipe_effective_from">In force from: %1$s (tap to change)</string>
+    <string name="hint_change_note">What changed, and why (optional)</string>
+    <string name="recipe_no_pins">This phone isn\'t on Parchi Cloud, so there are no PINs to ask for: the change is saved under this phone\'s name.</string>
+    <string name="recipe_saved_from">New version saved, in force from %1$s</string>
+    <string name="recipe_no_lines_save">Add an ingredient, or use Delete recipe to end it.</string>
+    <string name="sum_platform_packing">%1$s (incl. %2$s packing)</string>
+    <string name="recipe_needs_pin_setup">Recipes on Parchi Cloud change only with an owner\'s or manager\'s PIN. Set a PIN for the owner in the Parchi portal (Staff), then try again.</string>
+    <string name="role_owner">owner</string>
+    <string name="role_manager">manager</string>
+    <string name="role_none">no PIN</string>
+    <string name="this_phone">This phone</string>
+
+    <!-- Production batch form labels -->
+    <string name="label_batches">How many batches</string>
+    <string name="label_produced">Good output (%1$s)</string>
+    <string name="label_spoiled">Spoiled while making (%1$s)</string>
+    <string name="label_spoiled_reason">Why it spoiled</string>
+
+    <!-- Material master -->
+    <string name="title_materials">Materials</string>
+    <string name="material_new">New material</string>
+    <string name="hint_search_materials">Search material or category</string>
+    <string name="filter_all">All</string>
+    <string name="filter_raw">Bought</string>
+    <string name="filter_semi">Made here</string>
+    <string name="filter_low">Low</string>
+    <string name="filter_off">Off</string>
+    <string name="material_no_category">No category</string>
+    <string name="material_raw_short">bought in</string>
+    <string name="material_reorder_at">reorder at %1$s %2$s</string>
+    <string name="material_last_price">last price %1$s / %2$s</string>
+    <string name="material_packs">Packs: %1$s</string>
+    <string name="material_used_in">Used in: %1$s</string>
+    <string name="material_no_packs">No packs: bought loose in its unit.</string>
+    <string name="material_add_pack">+ Pack size</string>
+    <string name="label_pack_name">Pack name (1 ltr pouch, Crate of 24…)</string>
+    <string name="hint_pack_name">1 ltr pouch</string>
+    <string name="hint_pack_qty">It holds how much (%1$s)</string>
+    <string name="label_material_name">Name</string>
+    <string name="label_material_category">Category</string>
+    <string name="label_material_unit">Counted in</string>
+    <string name="label_material_kind">Bought in or made here</string>
+    <string name="label_material_packs">Packs it comes in</string>
+    <string name="material_unit_locked">Kept in %1$s already: its counts and purchases are in it</string>
+
+    <!-- Purchase entry -->
+    <string name="label_purchase_material">Material</string>
+    <string name="purchase_loose_btn">Loose, in %1$s · tap for a pack</string>
+    <string name="purchase_pack_btn">%1$s (%2$s %3$s) · tap to change</string>
+    <string name="purchase_loose">Loose, in %1$s</string>
+    <string name="label_purchase_qty">Quantity (%1$s)</string>
+    <string name="label_purchase_packs">How many × %1$s</string>
+    <string name="purchase_makes">= %1$s %2$s into stock</string>
+    <string name="label_purchase_supplier">Supplier</string>
+    <string name="label_purchase_bill">Supplier\'s bill / challan no. (optional)</string>
+    <string name="label_purchase_paid">Paid</string>
+    <string name="purchase_on_credit">Owed</string>
+    <string name="purchase_credit_needs_supplier">Name the supplier it is owed to</string>
+    <string name="purchase_owed_to">owed to %1$s</string>
+    <string name="purchase_paid_to">paid to %1$s</string>
+
+    <!-- Supplier ledger -->
+    <string name="btn_suppliers">Suppliers (ledger)</string>
+    <string name="title_suppliers">Suppliers</string>
+    <string name="supplier_new">New supplier</string>
+    <string name="suppliers_none">No suppliers yet. A purchase entry with a supplier\'s name adds them, or tap + New supplier.</string>
+    <string name="suppliers_total">%1$s owed to %2$d suppliers</string>
+    <string name="supplier_owed">owed %1$s</string>
+    <string name="supplier_advance">paid ahead %1$s</string>
+    <string name="supplier_settled">settled</string>
+    <string name="supplier_no_entries">No purchases or payments yet.</string>
+    <string name="btn_supplier_pay">Record payment</string>
+    <string name="btn_export_statement">Export</string>
+    <string name="supplier_edit">Edit</string>
+    <string name="supplier_pay_title">Paid to %1$s</string>
+    <string name="label_amount_paid">Amount paid ₹</string>
+    <string name="label_paid_by">Paid by (cash comes out of the till)</string>
+    <string name="supplier_paid">%1$s paid to %2$s</string>
+    <string name="void_supplier_payment">Void this payment of %1$s?</string>
+    <string name="supplier_payment_voided">Payment voided: it is owed again</string>
+    <string name="label_supplier_name">Supplier name</string>
+    <string name="label_supplier_gstin">GSTIN (optional)</string>
+    <string name="label_supplier_opening">Owed before (opening balance ₹, optional)</string>
+    <string name="supplier_off">Switch off</string>
+    <string name="supplier_name_taken">There is a supplier with this name</string>
+    <string name="btn_export_supplier_balances">Export balances (CSV)</string>
+
+    <!-- Till -->
+    <string name="section_cash_till">TILL (CASH DRAWER)</string>
+    <string name="till_not_open">not opened</string>
+    <string name="till_open_since">open since %1$s</string>
+    <string name="till_closed_at">closed at %1$s</string>
+    <string name="till_opening">Opening cash</string>
+    <string name="till_cash_sales">Cash sales (every phone)</string>
+    <string name="till_dues">Dues collected in cash</string>
+    <string name="till_expenses">Cash expenses</string>
+    <string name="till_suppliers">Paid to suppliers in cash</string>
+    <string name="till_expected">Should be in the drawer</string>
+    <string name="till_counted">Counted %1$s</string>
+    <string name="till_matches">✓ matches</string>
+    <string name="till_short">⚠ short %1$s</string>
+    <string name="till_over">⚠ over %1$s</string>
+    <string name="till_opened_by">opened by %1$s</string>
+    <string name="till_closed_by">closed by %1$s</string>
+    <string name="btn_open_till">Open till</string>
+    <string name="btn_close_till">Close till</string>
+    <string name="btn_reopen_till">Reopen till</string>
+    <string name="till_open_help">Cash in the drawer as the day starts (₹). Last night\'s count is filled in.</string>
+    <string name="till_close_help">Count the cash in the drawer and enter it (₹). The difference shows after.</string>
+    <string name="till_closed_ok">Till closed: the cash matches</string>
+    <string name="till_closed_short">Till closed: %1$s short</string>
+    <string name="till_closed_over">Till closed: %1$s over</string>
+    <string name="rep_dl_till">Till (opening and closing)</string>
+    <string name="rep_dl_till_hint">Each day: opening cash, cash in and out, expected, counted, difference</string>
+    <string name="rep_dl_suppliers">Supplier balances</string>
+    <string name="rep_dl_suppliers_hint">What is owed to each supplier</string>
 </resources>

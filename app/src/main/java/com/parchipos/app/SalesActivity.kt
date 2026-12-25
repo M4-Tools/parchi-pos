@@ -60,6 +60,10 @@ class SalesActivity : ParchiActivity() {
         expensesTotal = findViewById(R.id.expensesTotal)
         findViewById<Button>(R.id.btnAddExpense).setOnClickListener { addExpense() }
         findViewById<Button>(R.id.btnAddWastage).setOnClickListener { addWastage() }
+        findViewById<Button>(R.id.btnStock).setOnClickListener { startActivity(android.content.Intent(this, StockActivity::class.java).putExtra(StockActivity.EXTRA_DAY, SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time))) }
+        findViewById<Button>(R.id.btnCustomers).setOnClickListener { startActivity(android.content.Intent(this, CustomersActivity::class.java)) }
+        findViewById<Button>(R.id.btnReports).setOnClickListener { startActivity(android.content.Intent(this, ReportsActivity::class.java)) }
+        findViewById<Button>(R.id.btnKitchen).setOnClickListener { startActivity(android.content.Intent(this, KitchenActivity::class.java)) }
         noBills = findViewById(R.id.noBills)
         billList = findViewById(R.id.billList)
 
@@ -80,6 +84,12 @@ class SalesActivity : ParchiActivity() {
         }
         findViewById<Button>(R.id.btnExportAll).setOnClickListener {
             export(Sales.toCsv(Sales.all(this)), "sales-all-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv")
+        }
+        // Every wastage entry, voided ones marked, for the dashboard to cost: wastage-<date>.csv.
+        findViewById<Button>(R.id.btnExportWastage).setOnClickListener {
+            val all = Wastage.all(this)
+            if (all.isEmpty()) toast(getString(R.string.wastage_export_none))
+            else export(Wastage.toCsv(all), "wastage-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv")
         }
     }
 
@@ -132,8 +142,9 @@ class SalesActivity : ParchiActivity() {
         findViewById<Button>(R.id.btnShare).visibility = if (hideTotals) View.GONE else View.VISIBLE
         dayTotal.text = if (hideTotals) getString(R.string.totals_hidden) else MainActivity.rs(live.sumOf { it.total })
         if (!hideTotals) Type.fit(dayTotal, cardWidth())
-        val cash = live.filter { it.payment == "CASH" }.sumOf { it.total }
-        val upi = live.filter { it.payment == "UPI" }.sumOf { it.total }
+        // A split bill's parts go to their own tiles: its cash into the drawer, its UPI to UPI.
+        val cash = live.sumOf { it.paidCash }
+        val upi = live.sumOf { it.paidUpi }
         val credit = live.filter { it.onCredit }.sumOf { it.total }
         // Swiggy and Zomato orders: sales, but the platform has the money.
         val online = live.filter { it.online }
@@ -151,10 +162,12 @@ class SalesActivity : ParchiActivity() {
         val cashInHand = cash + collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
         renderExpenses(expenses, spent)
         renderWastage(Wastage.forDay(this, dayKey))
+        renderTill(dayKey)
         renderPayTiles(listOf(
             getString(R.string.pay_cash) to cash, getString(R.string.pay_upi) to upi,
         ) + (if (credit > 0) listOf(getString(R.string.pay_credit) to credit) else emptyList())
-          + (if (online.isNotEmpty()) listOf(getString(R.string.pay_tile_online) to online.sumOf { it.total }) else emptyList())
+          // What the platforms owe: the food and the packing they collected for it.
+          + (if (online.isNotEmpty()) listOf(getString(R.string.pay_tile_online) to online.sumOf { it.due }) else emptyList())
           + (if (unsettled.isNotEmpty()) listOf(getString(R.string.pay_tile_unsettled) to unsettled.sumOf { it.total }) else emptyList()))
         dayCount.text = resources.getQuantityString(R.plurals.n_bills, live.size, live.size) + if (voided > 0) " · " + getString(R.string.day_voided, voided) else ""
         val rs: (Double) -> String = { MainActivity.rs(it) }
@@ -166,7 +179,8 @@ class SalesActivity : ParchiActivity() {
                 if (spent.count > 0) Row(getString(R.string.sum_after_expenses), rs(live.sumOf { it.total } - spent.all), strong = true) else null,
             ),
             Summary.byType(live).map { (t, n, amt) -> Row(getString(R.string.sum_type, OrderType.label(this, t), n), rs(amt)) },
-            online.groupBy { it.channel }.map { (ch, l) -> Row(getString(R.string.sum_platform, Channels.label(this, ch)), rs(l.sumOf { it.total })) } +
+            online.groupBy { it.channel }.map { (ch, l) -> Row(getString(R.string.sum_platform, Channels.label(this, ch)),
+                l.sumOf { it.packing }.let { pk -> if (pk > 0) getString(R.string.sum_platform_packing, rs(l.sumOf { it.due }), rs(pk)) else rs(l.sumOf { it.total }) }) } +
                 listOfNotNull(
                     live.sumOf { it.serviceCharge }.takeIf { it > 0 }?.let { Row(getString(R.string.sum_service_charge), rs(it)) },
                     discount.takeIf { it > 0 }?.let { Row(getString(R.string.sum_discounts), rs(it)) },
@@ -286,16 +300,20 @@ class SalesActivity : ParchiActivity() {
     private fun billActions(s: Sale) {
         val detail = s.lines.joinToString("\n") { "${it.qty} × ${it.name}   ${MainActivity.rs(it.amount)}" } +
             (if (s.discount > 0) "\n" + getString(R.string.discount_line, MainActivity.rs(s.discount), s.discountReason) else "") +
+            (if (s.payment == SPLIT) "\n" + getString(R.string.split_paid_line, s.splitText(MainActivity::rs)) else "") +
             (if (s.voided) "\n\n" + getString(R.string.voided_because, s.voidReason) else "")
         // A table bill printed and not paid yet: settling it comes first.
         if (s.unsettled && !s.voided) {
             AlertDialog.Builder(this)
                 .setTitle(getString(R.string.bill_title, s.label, MainActivity.rs(s.total)) + (s.table?.let { "  ·  $it" } ?: ""))
-                .setItems(arrayOf(getString(R.string.settle_bill), getString(R.string.reprint_bill), getString(R.string.void_bill))) { _, which ->
+                .setItems(arrayOf(getString(R.string.settle_bill), getString(R.string.reprint_bill), getString(R.string.void_bill),
+                    getString(R.string.change_order_type, OrderType.label(this, s.type)), customerLabel(s))) { _, which ->
                     when (which) {
                         0 -> TableUi.settle(this, s, s.table ?: s.label) { load() }
                         1 -> reprint(s, bill = true, parchi = false)
                         2 -> Manager.approve(this, Rules.VOID_BILL) { confirmVoid(s, it) }
+                        3 -> changeOrderType(s)
+                        4 -> editCustomer(s)
                     }
                 }
                 .show()
@@ -308,7 +326,11 @@ class SalesActivity : ParchiActivity() {
             getString(if (s.voided) R.string.restore_bill else R.string.void_bill),
             getString(R.string.change_date),
             getString(R.string.change_payment_any),
-        ) + (if (counterBill(s)) arrayOf(getString(R.string.change_order_type, OrderType.label(this, s.type))) else emptyArray())
+        ) + (if (!s.voided) arrayOf(getString(R.string.change_order_type, OrderType.label(this, s.type))) else emptyArray()) +
+            // A Swiggy / Zomato order on the wrong platform or restaurant.
+            (if (s.online && !s.voided) arrayOf(getString(R.string.change_platform, platformLabel(s))) else emptyArray()) +
+            // The customer's name and mobile number, for the bill and the customer list (not on a platform's order).
+            (if (!s.online && !s.voided) arrayOf(customerLabel(s)) else emptyArray())
         // A custom title, because a stock one cuts off after two lines and the
         // point is to see what was on the bill before reprinting or voiding it.
         val header = text(getString(R.string.bill_title, s.label, MainActivity.rs(s.total)) +
@@ -327,16 +349,43 @@ class SalesActivity : ParchiActivity() {
                     4 -> Manager.approve(this, Rules.BACK_DATE) { changeDate(s, it) }
                     5 -> Manager.approve(this, Rules.CHANGE_PAYMENT) { changePayment(s, it) }
                     6 -> changeOrderType(s)
+                    else -> when (labels[which]) {
+                        customerLabel(s) -> editCustomer(s)
+                        else -> Manager.approve(this, Rules.CHANGE_PAYMENT) { changePlatform(s, it) }
+                    }
                 }
             }
             .show()
     }
 
-    /** A counter bill, not voided: its dine-in / takeaway can be put right. Tables and platforms fix their own. */
-    private fun counterBill(s: Sale) = !s.voided && s.table == null && s.orderId == null && s.channel == null && !s.online
+    private fun customerLabel(s: Sale): String =
+        if (s.customer.isBlank() && s.customerPhone.isBlank()) getString(R.string.add_customer)
+        else getString(R.string.edit_customer, listOf(s.customer, s.customerPhone).filter { it.isNotBlank() }.joinToString(" · "))
+
+    /** Name and mobile number on a bill after it was rung up: a credit bill keeps its account's name. */
+    private fun editCustomer(s: Sale) {
+        val name = android.widget.EditText(this).apply {
+            hint = getString(R.string.hint_customer); setText(s.customer); isEnabled = !s.onCredit
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        val phone = android.widget.EditText(this).apply { hint = getString(R.string.hint_customer_phone); setText(s.customerPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); addView(phone); addView(name) }
+        val d = AlertDialog.Builder(this).setTitle(getString(R.string.customer_title, s.label)).setView(box)
+            .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null).create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (!Contacts.valid(phone.text.toString())) { phone.error = getString(R.string.err_customer_phone); return@setOnClickListener }
+            Sales.setCustomer(this, s.uid, name.text.toString(), phone.text.toString())
+            Sync.kick(this)
+            d.dismiss()
+            load()
+        }
+    }
 
     private fun changeOrderType(s: Sale) {
-        val types = listOf(OrderType.DINE_IN, OrderType.TAKEAWAY)
+        // Any bill can be put right: a table that took its food away, a
+        // counter bill rung as the wrong one, a platform order picked up.
+        val types = if (s.online) listOf(OrderType.DELIVERY, OrderType.TAKEAWAY) else listOf(OrderType.DINE_IN, OrderType.TAKEAWAY)
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.order_type_title, s.label))
             .setSingleChoiceItems(types.map { OrderType.label(this, it) }.toTypedArray(), types.indexOf(s.type)) { d, which ->
@@ -386,11 +435,34 @@ class SalesActivity : ParchiActivity() {
         }
     }
 
+    /** "Swiggy · Chaska Club", or "Zomato". */
+    private fun platformLabel(s: Sale) = Channels.label(this, s.channel) + (s.listingName?.let { " · $it" } ?: "")
+
+    /** Moves a platform order to another platform or restaurant: the platform's prices follow. */
+    private fun changePlatform(s: Sale, approval: Manager.Approval?) {
+        val accounts = Payouts.accounts(this, Channels.available(this).filter { it != Channels.OTHER }.ifEmpty { listOf(Channels.SWIGGY, Channels.ZOMATO) })
+            .filter { it.channel != s.channel || it.listing?.id != s.listing }
+        if (accounts.isEmpty()) { toast(getString(R.string.no_other_platform)); return }
+        val names = accounts.map { Channels.label(this, it.channel) + (it.listing?.let { l -> " · ${l.name}" } ?: "") }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.change_platform_title, s.label))
+            .setItems(names.toTypedArray()) { _, which ->
+                val to = accounts[which]
+                Sales.setChannel(this, s.uid, to.channel, to.listing, approval)
+                Sync.kick(this)
+                load()
+                val now = Store.bill(this, s.uid)
+                toast(getString(R.string.platform_changed, s.label, names[which], MainActivity.rs(now?.total ?: s.total)))
+            }
+            .show()
+    }
+
     /** Cash, UPI or credit. Moving to credit needs a customer name, since that is the account it goes on. */
     private fun changePayment(s: Sale, approval: Manager.Approval?) {
-        val modes = listOf("CASH", "UPI", CREDIT).filter { it != s.payment }
+        // A split bill can be split again with other amounts, so Split stays on offer.
+        val modes = listOf("CASH", "UPI", SPLIT, CREDIT).filter { it != s.payment || it == SPLIT }
         val names = modes.map {
-            when (it) { "CASH" -> getString(R.string.pay_cash); "UPI" -> getString(R.string.pay_upi); else -> getString(R.string.pay_credit) }
+            when (it) { "CASH" -> getString(R.string.pay_cash); "UPI" -> getString(R.string.pay_upi); SPLIT -> getString(R.string.pay_split_long); else -> getString(R.string.pay_credit) }
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.change_payment_title, s.label))
@@ -398,6 +470,14 @@ class SalesActivity : ParchiActivity() {
                 val to = modes[which]
                 if (to == CREDIT && s.customer.isBlank()) {
                     toast(getString(R.string.err_credit_needs_name))
+                    return@setItems
+                }
+                if (to == SPLIT) {
+                    SplitPay.ask(this, s.total, s.split) { parts ->
+                        Sales.setPayment(this, s.uid, SPLIT, approval, parts)
+                        load()
+                        toast(getString(R.string.payment_changed, s.label, s.copy(payment = SPLIT, split = parts).splitText(MainActivity::rs)))
+                    }
                     return@setItems
                 }
                 Sales.setPayment(this, s.uid, to, approval)
@@ -463,6 +543,114 @@ class SalesActivity : ParchiActivity() {
         maxLines = 2
         setTextColor(getColor(colour))
         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    // ── Till ──────────────────────────────────────────────────────────
+
+    /**
+     * The outlet's till for the day ([Till]): open it with the cash in the drawer, close
+     * it with the cash counted; expected and the difference show once it is closed.
+     */
+    private fun renderTill(dayKey: String) {
+        val card = findViewById<LinearLayout>(R.id.tillCard)
+        card.removeAllViews()
+        val s = Till.get(this, dayKey)
+        val k = Till.cash(this, dayKey)
+        val rs = { n: Double -> MainActivity.rs(Math.round(n * 100) / 100.0) }
+        val hm = SimpleDateFormat("HH:mm", Locale.US)
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@SalesActivity, null, 0, R.style.SectionLabel).apply { text = getString(R.string.section_cash_till) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(text(when { s == null -> getString(R.string.till_not_open); s.closed -> getString(R.string.till_closed_at, hm.format(Date(s.closedAt!!))); else -> getString(R.string.till_open_since, hm.format(Date(s.openedAt))) },
+                13f).apply { setTextColor(getColor(if (s == null) R.color.warn else if (s.closed) R.color.ok else R.color.accent)) })
+        })
+        if (s != null) {
+            val expected = s.expectedAtClose ?: k.expected(s.opening)
+            val rows = listOf(
+                getString(R.string.till_opening) to rs(s.opening),
+                getString(R.string.till_cash_sales) to "+" + rs(k.sales),
+                getString(R.string.till_dues) to "+" + rs(k.collected),
+                getString(R.string.till_expenses) to "−" + rs(k.expenses),
+                getString(R.string.till_suppliers) to "−" + rs(k.suppliers),
+                getString(R.string.till_expected) to rs(expected),
+            )
+            for ((l, v) in rows) card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, dp(3))
+                addView(text(l, 14f).apply { setTextColor(getColor(R.color.ink_soft)) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(text(v, 14f).apply { setTextColor(getColor(R.color.ink)) })
+            })
+            if (s.closed) {
+                val diff = s.difference ?: 0.0
+                card.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(8), dp(8), dp(8))
+                    if (Math.abs(diff) >= 0.5) setBackgroundResource(if (diff < 0) R.drawable.tile_danger else R.drawable.tile_settle)
+                    addView(text(getString(R.string.till_counted, rs(s.counted ?: 0.0)), 15f).apply { setTextColor(getColor(R.color.ink)); setTypeface(typeface, android.graphics.Typeface.BOLD) },
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(text(when { Math.abs(diff) < 0.5 -> getString(R.string.till_matches); diff < 0 -> getString(R.string.till_short, rs(-diff)); else -> getString(R.string.till_over, rs(diff)) }, 15f).apply {
+                        setTextColor(getColor(when { Math.abs(diff) < 0.5 -> R.color.ok; diff < 0 -> R.color.danger; else -> R.color.warn })); setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    })
+                })
+                card.addView(text(listOfNotNull(s.openedBy.ifBlank { null }?.let { getString(R.string.till_opened_by, it) }, s.closedBy.ifBlank { null }?.let { getString(R.string.till_closed_by, it) },
+                    s.note.ifBlank { null }).joinToString("  ·  "), 12f).apply { setTextColor(getColor(R.color.ink_faint)) })
+            }
+        }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        fun act(label: String, go: () -> Unit) = actions.addView(Button(this).apply {
+            text = label; isAllCaps = false; textSize = 16f; setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { go() }
+        },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (actions.childCount > 0) marginStart = dp(8) })
+        when {
+            s == null -> act(getString(R.string.btn_open_till)) { openTill(dayKey) }
+            !s.closed -> act(getString(R.string.btn_close_till)) { closeTill(dayKey, k.expected(s.opening)) }
+            // Reopening a counted till changes the day's cash figures: an owner's or manager's PIN where the outlet has them.
+            else -> act(getString(R.string.btn_reopen_till)) {
+                if (Manager.available(this)) Manager.unlock(this, Manager.MANAGERS) { Till.reopen(this, dayKey); load() }
+                else { Till.reopen(this, dayKey); load() }
+            }
+        }
+        card.addView(actions)
+    }
+
+    private fun tillWho(go: (String) -> Unit) {
+        val me = Cloud.me(this)
+        if (Manager.available(this)) Manager.current(this)?.let { go(it.staff.name); return }
+        go(me?.name ?: getString(R.string.this_phone))
+    }
+
+    private fun openTill(dayKey: String) {
+        val amount = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            Till.suggestedOpening(this@SalesActivity, dayKey)?.let { setText(Sales.money(it).removeSuffix(".00")); selectAll() }
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(text(getString(R.string.till_open_help), 13f).apply { setTextColor(getColor(R.color.ink_soft)) }); addView(amount) }
+        AlertDialog.Builder(this).setTitle(R.string.btn_open_till).setView(box)
+            .setPositiveButton(R.string.btn_open_till) { _, _ ->
+                val a = amount.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull() ?: return@setPositiveButton
+                tillWho { who -> Till.open(this, dayKey, a, who); load() }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** The count first, then the figures: the person counting doesn't see what is expected beforehand. */
+    private fun closeTill(dayKey: String, expected: Double) {
+        val amount = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val note = EditText(this).apply { hint = getString(R.string.hint_note_optional) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(text(getString(R.string.till_close_help), 13f).apply { setTextColor(getColor(R.color.ink_soft)) }); addView(amount); addView(note) }
+        val d = AlertDialog.Builder(this).setTitle(R.string.btn_close_till).setView(box)
+            .setPositiveButton(R.string.btn_close_till, null).setNegativeButton(android.R.string.cancel, null).create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val a = amount.text.toString().trim().toDoubleOrNull()
+            if (a == null || a < 0) { amount.error = getString(R.string.till_close_help); return@setOnClickListener }
+            d.dismiss()
+            tillWho { who ->
+                val s = Till.close(this, dayKey, a, who, note.text.toString())
+                val diff = s.difference ?: 0.0
+                toast(when { Math.abs(diff) < 0.5 -> getString(R.string.till_closed_ok); diff < 0 -> getString(R.string.till_closed_short, MainActivity.rs(-diff)); else -> getString(R.string.till_closed_over, MainActivity.rs(diff)) })
+                load()
+            }
+        }
     }
 
     // ── Expenses ──────────────────────────────────────────────────────
@@ -886,6 +1074,7 @@ class SalesActivity : ParchiActivity() {
         s.onCredit -> Triple(getString(R.string.pay_credit), R.color.warn, R.color.warn_soft)
         s.online -> Triple(Channels.label(this, s.channel), R.color.ok, R.color.ok_soft)
         s.payment == "UPI" -> Triple(getString(R.string.pay_upi), R.color.accent, R.color.accent_soft)
+        s.payment == SPLIT -> Triple(getString(R.string.pay_split), R.color.accent, R.color.accent_soft)
         else -> Triple(getString(R.string.pay_cash), R.color.ok, R.color.ok_soft)
     }
 

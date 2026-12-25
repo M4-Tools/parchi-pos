@@ -52,6 +52,13 @@ class SettingsActivity : ParchiActivity() {
     private lateinit var phone: EditText
     private lateinit var gstin: EditText
     private lateinit var footer: EditText
+    private lateinit var legalName: EditText
+    private lateinit var gstRate: EditText
+    private lateinit var sac: EditText
+    private lateinit var gstState: Button
+    /** The state picked for GST, with its code. */
+    private var state = Prefs.DEF_STATE
+    private var stateCode = Prefs.DEF_STATE_CODE
     private lateinit var logView: TextView
     private lateinit var syncKey: EditText
     private lateinit var serverUrl: EditText
@@ -82,11 +89,32 @@ class SettingsActivity : ParchiActivity() {
         kitchenPaper = findViewById(R.id.kitchenPaper)
         smallPrint = findViewById(R.id.smallPrint)
         printBrand = findViewById(R.id.printBrand)
+        findViewById<CheckBox>(R.id.printQrOrders).apply {
+            isChecked = QrKot.enabled(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> QrKot.setEnabled(this@SettingsActivity, on) }
+        }
         shopName = findViewById(R.id.shopName)
         address = findViewById(R.id.address)
         phone = findViewById(R.id.phone)
         gstin = findViewById(R.id.gstin)
         footer = findViewById(R.id.footer)
+        legalName = findViewById(R.id.legalName)
+        gstRate = findViewById(R.id.gstRate)
+        sac = findViewById(R.id.sac)
+        gstState = findViewById(R.id.gstState)
+        gstState.setOnClickListener {
+            val names = Prefs.STATE_CODES.keys.toList()
+            AlertDialog.Builder(this).setTitle(R.string.label_gst_state)
+                .setSingleChoiceItems(names.map { "$it (${Prefs.STATE_CODES[it]})" }.toTypedArray(), names.indexOf(state)) { d, i ->
+                    state = names[i]; stateCode = Prefs.STATE_CODES.getValue(state)
+                    d.dismiss(); renderGst()
+                }.show()
+        }
+        gstin.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = renderGst()
+        })
         logView = findViewById(R.id.logView)
         syncKey = findViewById(R.id.syncKey)
         serverUrl = findViewById(R.id.serverUrl)
@@ -101,7 +129,11 @@ class SettingsActivity : ParchiActivity() {
 
         fillPrinters()
         // The exact bitmap the bill prints, so there is no surprise at the printer.
-        findViewById<ImageView>(R.id.brandPreview).setImageBitmap(Wordmark.bitmap(576))
+        renderLogo()
+        findViewById<Button>(R.id.btnLogoChange).setOnClickListener {
+            asOwner { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), REQ_LOGO) }
+        }
+        findViewById<Button>(R.id.btnLogoDefault).setOnClickListener { asOwner { Logo.clear(this); renderLogo() } }
         fillShop()
 
         billKind.setOnCheckedChangeListener { _, id ->
@@ -133,7 +165,7 @@ class SettingsActivity : ParchiActivity() {
                 setPadding(0, dp(10), 0, dp(4))
             })
             val group = android.widget.RadioGroup(this@SettingsActivity).apply { orientation = android.widget.RadioGroup.HORIZONTAL }
-            listOf(OrderType.TAKEAWAY, OrderType.DINE_IN).forEach { t ->
+            listOf(OrderType.DINE_IN, OrderType.TAKEAWAY).forEach { t ->
                 group.addView(android.widget.RadioButton(this@SettingsActivity).apply {
                     id = View.generateViewId()
                     text = OrderType.label(this@SettingsActivity, t)
@@ -458,6 +490,10 @@ class SettingsActivity : ParchiActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_BT_ON && resultCode == RESULT_OK) pickBluetooth(pickingForKitchen)
+        if (requestCode == REQ_LOGO && resultCode == RESULT_OK) data?.data?.let { uri ->
+            toast(getString(if (Logo.set(this, uri)) R.string.logo_saved else R.string.logo_failed))
+            renderLogo()
+        }
     }
 
     private fun readBill(): PrinterTarget = if (billKind.checkedRadioButtonId == R.id.billBt) billBt.copy(
@@ -497,6 +533,11 @@ class SettingsActivity : ParchiActivity() {
         phone.setText(shop.phone)
         gstin.setText(shop.gstin)
         footer.setText(shop.footer)
+        legalName.setText(shop.legalName)
+        gstRate.setText(Sales.money(shop.gstRate).removeSuffix(".00"))
+        sac.setText(shop.sac)
+        state = shop.state; stateCode = shop.stateCode
+        renderGst()
         renderPrinters()
     }
 
@@ -510,7 +551,35 @@ class SettingsActivity : ParchiActivity() {
         printParchi = printParchi.isChecked,
         small = smallPrint.isChecked,
         brand = printBrand.isChecked,
+        logoPath = Logo.path(this),
+        legalName = legalName.text.toString().trim(),
+        state = state,
+        stateCode = stateCode,
+        gstRate = gstRate.text.toString().trim().toDoubleOrNull()?.takeIf { it in 0.0..28.0 } ?: Prefs.DEF_GST_RATE,
+        sac = sac.text.toString().trim(),
     )
+
+    /** The state button, and a word when the GSTIN can't be right for it. */
+    private fun renderGst() {
+        gstState.text = "$state ($stateCode)"
+        val note = findViewById<TextView>(R.id.gstinNote)
+        val problem = Prefs.gstinProblem(gstin.text.toString(), stateCode)
+        note.text = problem ?: ""
+        note.visibility = if (problem == null) View.GONE else View.VISIBLE
+    }
+
+    /** The exact bitmap the bill prints, so there is no surprise at the printer. */
+    private fun renderLogo() {
+        findViewById<ImageView>(R.id.brandPreview).setImageBitmap(Logo.bitmap(Logo.path(this), 576))
+        findViewById<Button>(R.id.btnLogoDefault).visibility = if (Logo.path(this).isBlank()) View.GONE else View.VISIBLE
+    }
+
+    /** The logo is the owner's to change: their PIN when the outlet has staff PINs (a manager's if no owner has one). */
+    private fun asOwner(go: () -> Unit) {
+        val staff = CloudSetup.staff(this)
+        if (!Cloud.connected(this) || staff.isEmpty()) { go(); return }
+        Manager.unlock(this, if (staff.any { it.role == "owner" }) Manager.OWNERS else Manager.MANAGERS) { go() }
+    }
 
     /** Why a printer setting can't be saved as it is, or null. */
     private fun problem(t: PrinterTarget): String? = when {
@@ -672,6 +741,7 @@ class SettingsActivity : ParchiActivity() {
     companion object {
         private const val REQ_BT_PERMISSION = 31
         private const val REQ_BT_ON = 32
+        private const val REQ_LOGO = 33
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()

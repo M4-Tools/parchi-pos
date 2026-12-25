@@ -363,6 +363,38 @@
                 android:textSize="@dimen/type_body"
                 android:textStyle="bold" />
 
+            <!-- Whether this order's KOT prints: on by default (Settings), off for an order the kitchen needn't see. -->
+            <TextView
+                android:id="@+id/btnKot"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="@drawable/row_bg_plain"
+                android:gravity="center"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:singleLine="true"
+                android:text="@string/kot_on"
+                android:textColor="@color/accent"
+                android:textSize="@dimen/type_body"
+                android:textStyle="bold" />
+
+            <!-- Special instructions for the whole order: Remarks at the foot of the KOT and the bill. -->
+            <TextView
+                android:id="@+id/btnRemark"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:maxWidth="140dp"
+                android:background="@drawable/row_bg_plain"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:singleLine="true"
+                android:text="@string/btn_remark"
+                android:textColor="@color/accent"
+                android:textSize="@dimen/type_body"
+                android:textStyle="bold" />
+
             <TextView
                 android:id="@+id/btnDiscount"
                 android:layout_width="wrap_content"
@@ -450,14 +482,35 @@
             android:visibility="gone" />
 
         <!-- Suggests customers who already have a credit account, so one person is not two accounts. -->
-        <AutoCompleteTextView
-            android:id="@+id/customer"
-            style="@style/Field"
+        <!-- The customer's name and mobile number: on the bill, and kept for loyalty (Customers in Sales). -->
+        <LinearLayout
+            android:id="@+id/customerRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:completionThreshold="1"
-            android:hint="@string/hint_customer"
-            android:importantForAutofill="no"
-            android:inputType="textPersonName|textCapWords" />
+            android:orientation="horizontal">
+
+            <AutoCompleteTextView
+                android:id="@+id/customer"
+                style="@style/Field"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:completionThreshold="1"
+                android:hint="@string/hint_customer"
+                android:importantForAutofill="no"
+                android:inputType="textPersonName|textCapWords" />
+
+            <EditText
+                android:id="@+id/customerPhone"
+                style="@style/Field"
+                android:layout_width="0dp"
+                android:layout_weight="0.85"
+                android:layout_marginStart="8dp"
+                android:hint="@string/hint_customer_phone"
+                android:importantForAutofill="no"
+                android:inputType="phone"
+                android:maxLength="16" />
+        </LinearLayout>
 
         <!-- Counter bills only: tables are dine-in, platform orders delivery. Packing in the BOM follows it. -->
         <LinearLayout
@@ -501,6 +554,13 @@
                 style="@style/PayButton"
                 android:layout_marginStart="8dp"
                 android:text="@string/pay_credit" />
+
+            <!-- Part cash, part UPI: the amounts are asked for on Print / Save. -->
+            <Button
+                android:id="@+id/paySplit"
+                style="@style/PayButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/pay_split" />
         </LinearLayout>
 
         <LinearLayout

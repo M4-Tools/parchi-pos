@@ -76,7 +76,7 @@ class ManagerTest {
         assertTrue(Rules.discountNeedsPin(c, 10.01, 100.0))
 
         rules(Rules.PRICE_EDIT to "allow", Rules.VOID_BILL to "manager", "discountMaxPct" to 25)
-        assertFalse(Rules.needsPin(c, Rules.PRICE_EDIT))
+        assertTrue("prices are the owner's whatever the till rules say", Rules.needsPin(c, Rules.PRICE_EDIT))
         assertTrue(Rules.needsPin(c, Rules.VOID_BILL))
         assertFalse(Rules.discountNeedsPin(c, 25.0, 100.0))
         assertTrue(Rules.discountNeedsPin(c, 26.0, 100.0))

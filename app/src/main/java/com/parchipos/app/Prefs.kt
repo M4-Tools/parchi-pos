@@ -79,9 +79,71 @@ object Prefs {
         val printParchi: Boolean,
         /** The printer's smaller Font B: same slip, about a third less paper. */
         val small: Boolean,
-        /** The drawn Scoops & Sips wordmark in place of the shop name as text. */
+        /** A logo at the top of the bill: the owner's picture ([logoPath]) or the drawn wordmark. */
         val brand: Boolean,
+        /** The owner's logo picture on this phone ([Logo]); "" for the built-in wordmark. */
+        val logoPath: String = "",
+        /** The name the GSTIN is registered to ("Punjabi Rasoi Foods"), printed under the brand [name]; "" when the same. */
+        val legalName: String = "",
+        /** The shop's state and its GST state code: the bill's place of supply for a counter sale. */
+        val state: String = DEF_STATE,
+        val stateCode: String = DEF_STATE_CODE,
+        /**
+         * GST percent included in the menu prices, for items whose menu entry gives no rate:
+         * 5 for a restaurant (CGST 2.5% + SGST 2.5%). Only used once a GSTIN is set.
+         */
+        val gstRate: Double = DEF_GST_RATE,
+        /** Service accounting code printed on the tax invoice: 996331 is restaurant service. */
+        val sac: String = DEF_SAC,
+    ) {
+        /** A registered shop prints a tax invoice with GST split out. */
+        val registered: Boolean get() = gstin.isNotBlank()
+
+        /** The rate a line's GST is worked out at: its own, else the shop's, when registered. */
+        fun rateFor(lineRate: Double?): Double = when {
+            !registered -> lineRate ?: 0.0
+            lineRate != null -> lineRate
+            else -> gstRate
+        }
+    }
+
+    const val DEF_STATE = "Uttar Pradesh"
+    const val DEF_STATE_CODE = "09"
+    const val DEF_GST_RATE = 5.0
+    const val DEF_SAC = "996331"
+
+    /**
+     * GST state codes by state, as the GST portal numbers them; the first two digits
+     * of a GSTIN are its state's code.
+     */
+    val STATE_CODES = linkedMapOf(
+        "Jammu and Kashmir" to "01", "Himachal Pradesh" to "02", "Punjab" to "03", "Chandigarh" to "04", "Uttarakhand" to "05",
+        "Haryana" to "06", "Delhi" to "07", "Rajasthan" to "08", "Uttar Pradesh" to "09", "Bihar" to "10", "Sikkim" to "11",
+        "Arunachal Pradesh" to "12", "Nagaland" to "13", "Manipur" to "14", "Mizoram" to "15", "Tripura" to "16", "Meghalaya" to "17",
+        "Assam" to "18", "West Bengal" to "19", "Jharkhand" to "20", "Odisha" to "21", "Chhattisgarh" to "22", "Madhya Pradesh" to "23",
+        "Gujarat" to "24", "Dadra and Nagar Haveli and Daman and Diu" to "26", "Maharashtra" to "27", "Karnataka" to "29", "Goa" to "30",
+        "Lakshadweep" to "31", "Kerala" to "32", "Tamil Nadu" to "33", "Puducherry" to "34", "Andaman and Nicobar Islands" to "35",
+        "Telangana" to "36", "Andhra Pradesh" to "37", "Ladakh" to "38",
     )
+
+    /** What is wrong with [gstin] for a shop in [stateCode], or null when it looks right (15 characters, the state's code first). */
+    fun gstinProblem(gstin: String, stateCode: String): String? {
+        val g = gstin.trim().uppercase()
+        if (g.isEmpty()) return null
+        if (!Regex("^\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$").matches(g)) return "A GSTIN is 15 characters, like 09ABCDE1234F1Z5"
+        if (stateCode.isNotBlank() && g.take(2) != stateCode) return "This GSTIN is for state code ${g.take(2)}, not $stateCode"
+        return null
+    }
+
+    /** The GST rate a new line takes when its menu item has none: the shop's, once it is registered. */
+    fun lineRate(c: Context, menuRate: Double?): Double? {
+        if (menuRate != null) return menuRate
+        val s = localShop(c)
+        return if (shop(c).registered) s.gstRate else null
+    }
+
+    /** Whether the KOT prints with a counter sale or a table round unless the cashier turns it off for that order. */
+    fun kotByDefault(c: Context): Boolean = localShop(c).printParchi
 
     /**
      * What the bill says, and how it prints. Connected to Parchi Cloud, the
@@ -117,6 +179,12 @@ object Prefs {
             p.getBoolean("printParchi", true),
             p.getBoolean("smallPrint", true),
             p.getBoolean("printBrand", true),
+            Logo.path(c),
+            legalName = p.getString("legalName", "")!!,
+            state = p.getString("gstState", DEF_STATE)!!.ifBlank { DEF_STATE },
+            stateCode = p.getString("gstStateCode", DEF_STATE_CODE)!!.ifBlank { DEF_STATE_CODE },
+            gstRate = p.getFloat("gstRate", DEF_GST_RATE.toFloat()).toDouble(),
+            sac = p.getString("sac", DEF_SAC)!!,
         )
     }
 
@@ -136,6 +204,11 @@ object Prefs {
             .putBoolean("printParchi", s.printParchi)
             .putBoolean("smallPrint", s.small)
             .putBoolean("printBrand", s.brand)
+            .putString("legalName", s.legalName)
+            .putString("gstState", s.state)
+            .putString("gstStateCode", s.stateCode)
+            .putFloat("gstRate", s.gstRate.toFloat())
+            .putString("sac", s.sac)
             .apply()
     }
 

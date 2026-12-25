@@ -1,0 +1,112 @@
+package com.parchipos.app
+
+import android.content.Context
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * KOT time management: every KOT the kitchen got today, how long it has been
+ * waiting, and how long each took, after OmniPOS's kitchen display (tickets
+ * PENDING → PREPARING → COMPLETED, with startedAt and completedAt).
+ *
+ * The KOTs are read from what the till already holds: counter and platform
+ * bills that printed a KOT ([Sale.kot]), and table rounds that went to the
+ * kitchen (a round saved without its KOT joins once Print KOT sends it).
+ * Their progress (started, ready) is in [KIND] records, synced to every
+ * phone of the outlet.
+ */
+object Kds {
+    const val KIND = "kotStatus"
+    const val PENDING = "PENDING"
+    const val PREPARING = "PREPARING"
+    const val READY = "READY"
+    const val DEF_TARGET_MIN = 15
+
+    data class Ticket(
+        val id: String,
+        /** "A14", or "T3 · round 2". */
+        val label: String,
+        /** Takeaway, dine-in, Swiggy…: how it leaves the kitchen. */
+        val how: String,
+        val sentAt: Long,
+        val lines: List<Pair<String, Int>>,
+        val remark: String,
+        val status: String,
+        val startedAt: Long?,
+        val readyAt: Long?,
+    ) {
+        /** Minutes from the KOT to ready, or to [now] while it is still being made. */
+        fun minutes(now: Long): Double = ((readyAt ?: now) - sentAt) / 60_000.0
+        val done: Boolean get() = status == READY
+    }
+
+    fun target(c: Context): Int = Prefs.p(c).getInt("kds.target", DEF_TARGET_MIN)
+    fun setTarget(c: Context, min: Int) = Prefs.p(c).edit().putInt("kds.target", min.coerceIn(1, 120)).apply()
+
+    /** Every KOT of [day], oldest first. */
+    fun tickets(c: Context, day: String): List<Ticket> {
+        val status = Store.records(c, KIND).filter { !it.deleted }.associateBy { it.id }
+        val out = ArrayList<Ticket>()
+        for (s in Sales.forDay(c, day)) {
+            if (s.voided || !s.kot || s.table != null || s.orderId != null || s.lines.isEmpty()) continue
+            val how = when {
+                s.channel != null -> Sales.channelName(s.channel) + (s.listingName?.let { " · $it" } ?: "")
+                else -> OrderType.label(c, s.type)
+            }
+            out += ticket("bill:" + s.uid, "Token " + s.label, how, s.time, s.lines.map { it.name to it.qty }, s.remark, status)
+        }
+        val waiting = HashSet<String>()
+        val orders = Tables.orders(c).filter { it.status != Tables.CANCELLED }.associateBy { it.id }
+        val rounds = Tables.rounds(c, orders.keys).filter { Bom.dayOf(it.time) == day }
+        Kot.pending(c, rounds).forEach { waiting += it.id }
+        val tables = Tables.tables(c, includeOff = true).associateBy { it.id }
+        for ((orderId, list) in rounds.groupBy { it.orderId }) {
+            val name = orders[orderId]?.let { o -> tables[Tables.root(orders, o).tableId]?.name } ?: "?"
+            var no = 0
+            for (r in Tables.rounds(c, setOf(orderId))) {
+                if (r.lines.all { it.qty < 0 }) continue
+                no++
+                if (r !in list || r.id in waiting) continue
+                out += ticket("round:" + r.id, "$name · round $no", c.getString(R.string.order_dine_in) + if (r.source == "qr") " · QR" else "",
+                    r.time, r.lines.filter { it.qty > 0 }.map { it.name to it.qty }, r.remark, status)
+            }
+        }
+        return out.sortedBy { it.sentAt }
+    }
+
+    private fun ticket(id: String, label: String, how: String, at: Long, lines: List<Pair<String, Int>>, remark: String, status: Map<String, Store.Rec>): Ticket {
+        val d = status[id]?.data
+        return Ticket(id, label, how, at, lines, remark, d?.optString("status", PENDING) ?: PENDING,
+            d?.optLong("startedAt", 0)?.takeIf { it > 0 }, d?.optLong("readyAt", 0)?.takeIf { it > 0 })
+    }
+
+    /** Moves a KOT on: started now, or ready now (a ready one can be taken back to preparing). */
+    fun setStatus(c: Context, t: Ticket, status: String) {
+        val now = Cloud.now(c)
+        val data = JSONObject().put("status", status)
+            .put("startedAt", if (status == PENDING) 0 else t.startedAt ?: now)
+            .put("readyAt", if (status == READY) t.readyAt ?: now else 0)
+        Store.saveRecord(c, Store.Rec(KIND, t.id, data, outletId = Cloud.me(c)?.outletId, updatedAt = now, dirty = true))
+    }
+
+    /** The day's KOTs with their times, for the reports. */
+    fun toCsv(c: Context, from: String, to: String): String {
+        val time = SimpleDateFormat("HH:mm", Locale.US)
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val target = target(c)
+        val sb = StringBuilder("date,kot,type,sent,started,ready,minutes,status,late,items\n")
+        var d = from
+        while (d <= to) {
+            for (t in tickets(c, d)) {
+                val mins = t.readyAt?.let { Math.round(t.minutes(it) * 10) / 10.0 }
+                sb.append(listOf(date.format(Date(t.sentAt)), t.label, t.how, time.format(Date(t.sentAt)), t.startedAt?.let { time.format(Date(it)) } ?: "",
+                    t.readyAt?.let { time.format(Date(it)) } ?: "", mins?.toString() ?: "", t.status, if (mins != null && mins > target) "LATE" else "",
+                    t.lines.joinToString("; ") { "${it.second} x ${it.first}" }).joinToString(",") { Sales.csvCell(it) }).append('\n')
+            }
+            d = Reports.nextDay(d)
+        }
+        return sb.toString()
+    }
+}
