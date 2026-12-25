@@ -719,6 +719,8 @@
     <string name="offer_hint">🎁 Offer reached: %1$s — tap to add</string>
     <string name="no_offers">No freebie offers here. Set them up in Menu → Offers &amp; freebies.</string>
     <string name="offer_needs">%1$s (needs %2$s more)</string>
+    <string name="offer_lost">%1$s removed: the bill is now below the offer\'s minimum</string>
+    <string name="free_line_price">This item is free, so its price can\'t be changed. To charge for it, remove it and add it again.</string>
     <string name="make_free_title">Which item is free?</string>
     <string name="make_free_confirm">Why is %1$s free?</string>
     <string name="make_free_ok">Make free</string>
@@ -757,7 +759,7 @@
     <string name="logo_hint">A clear black-and-white logo prints best. Only the owner can change it.</string>
     <string name="label_print_qr_orders">Print QR orders on this phone (guest orders from the table QR, accepted in OmniPOS)</string>
     <string name="qr_kot_printed">QR order: %1$s round %2$d sent to the kitchen</string>
-    <string name="qr_kot_failed">QR order for %1$s did not print: %2$s</string>
+    <string name="qr_kot_failed">QR order for %1$s did not print: %2$s. Open the table and tap Print KOT.</string>
 
     <!-- KOT on each order, and table rounds saved without one -->
     <string name="kot_on">✓ KOT</string>

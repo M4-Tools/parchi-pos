@@ -3,6 +3,8 @@ package com.parchipos.app
 import android.content.Context
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.json.JSONObject
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -178,5 +180,46 @@ class BomReportsTest {
         assertTrue(Bom.activeOn(Bom.recipes(c), "20261226").isEmpty())
         assertEquals(2, Bom.activeOn(Bom.recipes(c), day).single().lines.size)
         assertEquals(3, Bom.latest(Bom.recipes(c), v2.key)!!.version)
+    }
+
+    @Test fun recipeIdsAreTheirOwnSoOutletsAndPhonesNeverShareOne() {
+        val momos = Stock.ensureItem(c, "Veg momos", "pcs")
+        fun recipe(qty: Double) = Bom.Recipe("", Bom.MENU, "vm", "Full", null, "Veg Momos (Full)", 1.0, listOf(Bom.Line(momos.id, qty, "pcs")))
+        // The first save here and the first save at another outlet: the server takes both only if the ids differ.
+        val here = Bom.saveRecipe(c, recipe(8.0), "20261201", "Mudit", "owner")
+        Store.saveRecord(c, Store.record(c, Bom.RECIPE, here.id)!!.copy(deleted = true))
+        val there = Bom.saveRecipe(c, recipe(8.0), "20261201", "Asha", "owner")
+        assertEquals(here.version, there.version)
+        assertNotEquals(here.id, there.id)
+        assertEquals(here.key, there.key)
+    }
+
+    @Test fun twoPhonesSavingTheSameVersionOfflineKeepBoth() {
+        val momos = Stock.ensureItem(c, "Veg momos", "pcs")
+        fun recipe(qty: Double) = Bom.Recipe("", Bom.MENU, "vm", null, null, "Veg Momos", 1.0, listOf(Bom.Line(momos.id, qty, "pcs")))
+        Bom.saveRecipe(c, recipe(8.0), "20261201", "Mudit", "owner")
+        val mine = Bom.saveRecipe(c, recipe(9.0), day, "Mudit", "owner")
+        // The other phone hadn't heard of it, and saved its own version 2 a minute later.
+        val rec = Store.record(c, Bom.RECIPE, mine.id)!!
+        Store.saveRecord(c, rec.copy(id = "rcp_other", data = JSONObject(rec.data.toString()).put("savedBy", "Jatin").put("savedAt", mine.savedAt + 60_000)))
+        val all = Bom.recipes(c)
+        assertEquals(3, all.size)
+        assertEquals(listOf("Jatin", "Mudit", "Mudit"), Bom.history(all, mine.key).map { it.savedBy })
+        // The later one is in force, whichever arrived first.
+        for (list in listOf(all, all.reversed())) {
+            assertEquals("rcp_other", Bom.latest(list, mine.key)!!.id)
+            assertEquals("rcp_other", Bom.activeOn(list, day).single().id)
+        }
+        assertEquals(3, Bom.saveRecipe(c, recipe(10.0), day, "Mudit", "owner").version)
+    }
+
+    @Test fun recipesSavedWithTheOldIdsAreStillRead() {
+        val momos = Stock.ensureItem(c, "Veg momos", "pcs")
+        val r = Bom.saveRecipe(c, Bom.Recipe("", Bom.MENU, "vm", null, null, "Veg Momos", 1.0, listOf(Bom.Line(momos.id, 8.0, "pcs"))), "20261201")
+        val rec = Store.record(c, Bom.RECIPE, r.id)!!
+        Store.saveRecord(c, rec.copy(deleted = true))
+        Store.saveRecord(c, rec.copy(id = "rcp_m_vm_*"))
+        assertEquals("rcp_m_vm_*", Bom.latest(Bom.recipes(c), r.key)!!.id)
+        assertEquals(2, Bom.saveRecipe(c, r.copy(yieldQty = 2.0), day).version)
     }
 }

@@ -75,7 +75,7 @@ class RecipesActivity : ParchiActivity() {
         for (s in semis) {
             val r = Bom.productionRecipe(recipes, s.id)
             list.addView(card(s.name + "  (${s.unit})", r?.let { summary(it, items) } ?: getString(R.string.recipe_none), r != null) {
-                editRecipe(Bom.latest(all, Bom.recipeId(Bom.STOCK, null, null, s.id)) ?: Bom.Recipe("", Bom.STOCK, null, null, s.id, s.name, 1.0, emptyList()))
+                editRecipe(Bom.latest(all, Bom.recipeKey(Bom.STOCK, null, null, s.id)) ?: Bom.Recipe("", Bom.STOCK, null, null, s.id, s.name, 1.0, emptyList()))
             })
         }
         list.addView(button("+ " + getString(R.string.recipe_new_semi)) { newSemi() }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(8) } })
@@ -97,7 +97,7 @@ class RecipesActivity : ParchiActivity() {
     private fun pickSize(m: MenuItem, recipes: List<Bom.Recipe>, all: List<Bom.Recipe>) {
         fun open(v: String?) {
             val title = m.name + (v?.let { " ($it)" } ?: if (m.variants.isNotEmpty()) " · " + getString(R.string.stock_any_size) else "")
-            val r = Bom.latest(all, Bom.recipeId(Bom.MENU, m.id, v, null))?.let { if (it.removed) it.copy(lines = emptyList()) else it }
+            val r = Bom.latest(all, Bom.recipeKey(Bom.MENU, m.id, v, null))?.let { if (it.removed) it.copy(lines = emptyList()) else it }
             editRecipe(r ?: Bom.Recipe("", Bom.MENU, m.id, v, null, title, 1.0, Bom.recipeFor(recipes, m.id, v)?.lines ?: emptyList()))
         }
         if (m.variants.isEmpty()) { open(null); return }

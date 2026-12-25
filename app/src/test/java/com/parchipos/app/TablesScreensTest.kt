@@ -176,4 +176,16 @@ class TablesScreensTest {
         assertNotNull(paid.settledAt)
         assertTrue(Tables.states(c).first { it.table.name == "T1" }.free)
     }
+
+    @Test fun theKitchenScreenLeavesOutWhatWasTakenBackBeforeTheKot() {
+        val order = Tables.open(c, Tables.tables(c).first(), 2)
+        val r = Tables.send(c, order.id, listOf(Tables.Line("Dal Makhani", 320.0, 1), Tables.Line("Sweet Lassi", 90.0, 3)), kot = false)
+        val day = Bom.dayOf(r.time)
+        Tables.takeBack(c, order.id, r, 0, 1, "changed mind", null)
+        assertTrue(Kds.tickets(c, day).isEmpty())
+        val waiting = Kot.pending(c, Tables.rounds(c, setOf(order.id)))
+        assertEquals(listOf("Sweet Lassi" to 3), Kot.combined(waiting)!!.lines.map { it.name to it.qty })
+        Kot.markPrinted(c, waiting.map { it.id })
+        assertEquals(listOf("Sweet Lassi" to 3), Kds.tickets(c, day).single().lines)
+    }
 }

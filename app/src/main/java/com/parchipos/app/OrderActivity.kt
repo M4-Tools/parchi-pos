@@ -111,7 +111,7 @@ class OrderActivity : ParchiActivity() {
         val billed = p.root.status == Tables.BILLED
         if (billed && p.unbilled.isNotEmpty()) body.addView(banner(resources.getQuantityString(R.plurals.order_late_rounds, p.unbilled.size, p.unbilled.size), R.color.danger))
         if (p.root.status == Tables.CANCELLED) body.addView(banner(p.root.cancelReason, R.color.ink_soft))
-        // Rounds saved with KOT off: the kitchen hasn't been told yet. One tap sends them all on one slip.
+        // Rounds saved with KOT off, or a QR order that failed to print: the kitchen hasn't been told yet. One tap sends them all on one slip.
         val waiting = if (p.root.status == Tables.CANCELLED) emptyList() else Kot.pending(this, p.rounds)
         if (waiting.isNotEmpty()) {
             val n = waiting.sumOf { r -> r.lines.filter { it.qty > 0 }.sumOf { it.qty } }
@@ -122,7 +122,7 @@ class OrderActivity : ParchiActivity() {
                 Type.size(this, Type.Role.TITLE)
                 setTextColor(getColor(R.color.on_accent))
                 setBackgroundResource(R.drawable.btn_primary)
-                setOnClickListener { printKot(p, name, waiting) }
+                setOnClickListener { printKot(name) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
         }
 
@@ -152,7 +152,7 @@ class OrderActivity : ParchiActivity() {
                     val back = r.lines.all { it.qty < 0 }
                     if (!back) no++
                     val head = if (back) getString(R.string.round_takeback, time(r.time), r.origin) else getString(R.string.round_header, no, time(r.time), r.origin)
-                    body.addView(heading(head + (if (!r.synced) "   " + getString(R.string.round_unsynced) else "") + (if (r in waiting) "   " + getString(R.string.round_no_kot) else "")))
+                    body.addView(heading(head + (if (!r.synced) "   " + getString(R.string.round_unsynced) else "") + (if (waiting.any { it.id == r.id }) "   " + getString(R.string.round_no_kot) else "")))
                     val onBill = r !in p.unbilled
                     r.lines.forEachIndexed { i, l ->
                         val row = lineRow(l, struck = l.qty < 0)
@@ -186,13 +186,20 @@ class OrderActivity : ParchiActivity() {
     // ── actions ─────────────────────────────────────────────────────────
 
     /** Every round still waiting for its KOT, on one kitchen slip. */
-    private fun printKot(p: Party, name: String, waiting: List<Tables.Round>) {
-        val slip = Kot.combined(waiting) ?: return
+    private fun printKot(name: String) {
+        // Read again: another phone may have printed them, or a dish been taken back, since the screen was drawn.
+        val p = party() ?: return
+        val waiting = Kot.pending(this, p.rounds)
+        val slip = Kot.combined(waiting) ?: return render()
         val no = p.rounds.count { r -> r.lines.any { it.qty > 0 } }
         Printer.round(this, name, slip, no, p.orders.sumOf { it.covers ?: 0 }.takeIf { it > 0 }) { err ->
-            if (isFinishing) return@round
+            // On paper is on paper, even if the screen has been left meanwhile.
             if (err == null) {
                 Kot.markPrinted(this, waiting.map { it.id })
+                Sync.kick(this)
+            }
+            if (isFinishing) return@round
+            if (err == null) {
                 Toast.makeText(this, getString(R.string.kot_printed, name), Toast.LENGTH_SHORT).show()
                 render()
             } else Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show()
@@ -339,8 +346,10 @@ class OrderActivity : ParchiActivity() {
                     reason.isEmpty() -> why.error = getString(R.string.takeback_reason)
                     else -> {
                         d.dismiss()
+                        // Never sent to the kitchen: it just won't be on the KOT, so there is nothing to cancel there.
+                        val unsent = Kot.pending(this, party()?.rounds ?: p.rounds).any { it.id == r.id }
                         val round = Tables.takeBack(this, p.root.id, r, idx, n, reason, approval)
-                        Printer.round(this, name, round, 0, null) { err -> if (err != null) Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show() }
+                        if (!unsent) Printer.round(this, name, round, 0, null) { err -> if (err != null) Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show() }
                         Toast.makeText(this, getString(R.string.taken_back, l.name), Toast.LENGTH_SHORT).show()
                         Sync.kick(this)
                         render()
