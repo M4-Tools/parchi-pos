@@ -9,17 +9,40 @@ import org.json.JSONArray
  * A round saved with KOT off ([Tables.Round.kot] false) is on the table and on
  * its bill like any other, but the kitchen hasn't been told. It waits here
  * until someone presses Print KOT on the order: every waiting round then goes
- * to the kitchen on one slip. Which ones this phone has printed is kept on the
- * phone, as QR orders' are ([QrKot]).
+ * to the kitchen on one slip. Once printed, the round has a [Kds] record, which
+ * every phone of the outlet gets, so no other phone prints it again.
+ *
+ * A guest's QR order whose KOT failed to print waits here too, on the phone
+ * that prints them ([QrKot]).
  */
 object Kot {
     private const val KEY_PRINTED = "kot.printed"
     private const val KEEP = 300
 
-    /** [rounds] the kitchen hasn't had a KOT for yet, oldest first. */
+    /**
+     * [rounds] the kitchen hasn't had a KOT for yet, oldest first, with only what is still to be
+     * made: a dish taken back before its KOT printed never goes to the kitchen. Give it every
+     * round of the order, or it can't see the take-backs.
+     */
     fun pending(c: Context, rounds: List<Tables.Round>): List<Tables.Round> {
+        val unsent = unsent(c, rounds) + QrKot.waiting(c)
+        if (rounds.none { it.id in unsent }) return emptyList()
+        return rounds.filter { it.id in unsent }.map { it.copy(lines = left(it, rounds)) }.filter { it.lines.isNotEmpty() }
+    }
+
+    /** What is still to be made of [round] once the take-backs among [rounds] are off it. */
+    fun left(round: Tables.Round, rounds: List<Tables.Round>): List<Tables.Line> {
+        val back = HashMap<Int, Int>()
+        for (r in rounds) for (l in r.lines) l.cancelOf?.let { (id, i) -> if (id == round.id) back[i] = (back[i] ?: 0) - l.qty }
+        return round.lines.mapIndexedNotNull { i, l -> (l.qty - (back[i] ?: 0)).takeIf { it > 0 }?.let { l.copy(qty = it) } }
+    }
+
+    /** The ids of [rounds] saved with KOT off and not printed since, by this phone or another. */
+    fun unsent(c: Context, rounds: List<Tables.Round>): Set<String> {
+        val off = rounds.filter { r -> !r.kot && r.lines.any { it.qty > 0 } }
+        if (off.isEmpty()) return emptySet()
         val printed = printed(c)
-        return rounds.filter { r -> !r.kot && r.id !in printed && r.lines.any { it.qty > 0 } }
+        return off.filter { it.id !in printed && Store.record(c, Kds.KIND, Kds.roundId(it.id)) == null }.map { it.id }.toSet()
     }
 
     /**
@@ -40,8 +63,11 @@ object Kot {
         )
     }
 
+    /** The kitchen has [ids] now: remembered here, and told to the outlet's other phones. */
     fun markPrinted(c: Context, ids: List<String>) {
         if (ids.isEmpty()) return
+        QrKot.sent(c, ids)
+        for (id in ids) Kds.sent(c, id)
         val all = (printed(c).toList() + ids).distinct().takeLast(KEEP)
         Store.put(c, KEY_PRINTED, JSONArray(all).toString())
     }

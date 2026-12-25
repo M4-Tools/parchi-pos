@@ -111,6 +111,33 @@ class StockGstCrmTest {
         assertTrue(Kot.pending(c, listOf(r1, r2, sent)).isEmpty())
     }
 
+    @Test fun aDishTakenBackBeforeItsKotNeverReachesTheKitchen() {
+        val r1 = Tables.Round("r1", "o", "d", "Counter", 1, listOf(Tables.Line("Momos", 80.0, 2), Tables.Line("Coke", 40.0, 1)), synced = false, kot = false)
+        fun back(idx: Int, qty: Int) = Tables.Round("b$idx$qty", "o", "d", "Counter", 2, listOf(r1.lines[idx].copy(qty = -qty, cancelOf = "r1" to idx, reason = "changed mind")), synced = false)
+        fun slip(vararg rounds: Tables.Round) = Kot.combined(Kot.pending(c, rounds.toList()))?.lines?.associate { it.name to it.qty }
+        assertEquals(mapOf("Momos" to 2, "Coke" to 1), slip(r1))
+        assertEquals(mapOf("Momos" to 1, "Coke" to 1), slip(r1, back(0, 1)))
+        assertEquals(mapOf("Momos" to 2), slip(r1, back(1, 1)))
+        // All of it back: nothing to print, and still not something the kitchen was sent.
+        assertNull(slip(r1, back(0, 2), back(1, 1)))
+        assertEquals(setOf("r1"), Kot.unsent(c, listOf(r1, back(0, 2), back(1, 1))))
+    }
+
+    @Test fun aKotPrintedOnOnePhoneIsNotPrintedAgainOnAnother() {
+        val r = Tables.Round("r1", "o", "d", "Counter", 1, listOf(Tables.Line("Momos", 80.0, 2)), synced = false, kot = false)
+        Kot.markPrinted(c, listOf("r1"))
+        val told = Store.record(c, Kds.KIND, "round:r1")!!
+        assertTrue(told.dirty)
+        assertEquals(Kds.PENDING, told.data.getString("status"))
+        // The other phone has its own memory, and only what synced.
+        Store.put(c, "kot.printed", "[]")
+        assertTrue(Kot.pending(c, listOf(r)).isEmpty())
+        // The kitchen's progress isn't lost if a second phone printed it at the same moment.
+        Store.saveRecord(c, told.copy(data = org.json.JSONObject().put("status", Kds.READY)))
+        Kot.markPrinted(c, listOf("r1"))
+        assertEquals(Kds.READY, Store.record(c, Kds.KIND, "round:r1")!!.data.getString("status"))
+    }
+
     // ── stock ───────────────────────────────────────────────────────────
 
     @Test fun reconciliationIsOpeningPlusPurchasesLessSalesAndWastageAgainstTheCount() {

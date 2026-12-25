@@ -67,6 +67,8 @@ class MainActivity : ParchiActivity() {
         var foc: String? = null,
         /** What a free line would have cost, so reports can say what was given away. */
         var mrp: Double? = null,
+        /** The bill this offer's free item needs: below it the item comes off. Null when a PIN gave it anyway. */
+        var offerMin: Double? = null,
     )
 
     private lateinit var titleView: TextView
@@ -809,6 +811,11 @@ class MainActivity : ParchiActivity() {
     }
 
     private fun renderCart() {
+        val unearned = dropUnearned()
+        if (unearned.isNotEmpty()) {
+            Feedback.bar(this, getString(R.string.offer_lost, unearned.joinToString(", ") { it.name }))
+            renderGrid()
+        }
         cartLines.removeAllViews()
         // Beside the menu the order panel stays put, empty or not; under it, it appears with the first item.
         cartCard.visibility = if (cart.isEmpty() && !wide) View.GONE else View.VISIBLE
@@ -979,9 +986,11 @@ class MainActivity : ParchiActivity() {
         if (line.qty <= 0) {
             // Gone at once, with an Undo for a slip of the thumb.
             cart.remove(line.key)
-            Feedback.bar(this, getString(R.string.line_removed, line.name), getString(R.string.btn_undo)) {
+            // A free item the bill no longer earns goes with it, and comes back with it.
+            val unearned = dropUnearned()
+            Feedback.bar(this, getString(R.string.line_removed, (listOf(line) + unearned).joinToString(", ") { it.name }), getString(R.string.btn_undo)) {
                 line.qty = 1
-                cart[line.key] = line
+                (listOf(line) + unearned).forEach { cart[it.key] = it }
                 renderGrid()
                 renderCart()
             }
@@ -1053,6 +1062,15 @@ class MainActivity : ParchiActivity() {
         return paid - discountAmount(cart.values.sumOf { it.price * it.qty })
     }
 
+    /** Takes off the offers' free items that the bill has dropped below the minimum for, and returns them. */
+    private fun dropUnearned(): List<CartLine> {
+        if (cart.values.none { it.offerMin != null }) return emptyList()
+        val bill = billForOffers()
+        val gone = cart.values.filter { l -> l.offerMin?.let { bill + 0.005 < it } == true }
+        gone.forEach { cart.remove(it.key) }
+        return gone
+    }
+
     private fun offerChannel(): String? = if (inTable) null else channel
 
     /** The first offer this bill has reached and not yet taken, as a line to tap; null if none. */
@@ -1085,12 +1103,13 @@ class MainActivity : ParchiActivity() {
             .setItems(offers.map { (o, ok) -> if (ok) o.name else getString(R.string.offer_needs, o.name, rs(o.minBill - bill)) }.toTypedArray()) { _, which ->
                 val (o, ok) = offers[which]
                 // Below the offer's bill: the manager says so, as for any price cut.
-                if (ok) addFreebie(o) else Manager.approve(this, Rules.PRICE_EDIT) { approval -> approval?.let(approvals::add); addFreebie(o) }
+                if (ok) addFreebie(o) else Manager.approve(this, Rules.PRICE_EDIT) { approval -> approval?.let(approvals::add); addFreebie(o, earned = false) }
             }
             .show()
     }
 
-    private fun addFreebie(o: Offers.Offer) {
+    /** [earned] false: the bill hasn't reached the offer, and the till rules let it be given anyway. */
+    private fun addFreebie(o: Offers.Offer, earned: Boolean = true) {
         val item = menu.find { it.id == o.itemId } ?: return
         val key = priceKey(channel, listing)
         val worth = o.variant?.let { v -> item.sizesOn(key).find { it.label == v }?.priceOn(key) } ?: item.priceOn(key)
@@ -1098,8 +1117,9 @@ class MainActivity : ParchiActivity() {
         val lineKey = "foc:" + o.id
         val line = cart.getOrPut(lineKey) {
             CartLine(lineKey, item.id, getString(R.string.foc_name, name), 0.0, 0, note = o.name, variant = o.variant, tax = item.tax,
-                basePrice = 0.0, foc = o.name, mrp = worth)
+                basePrice = 0.0, foc = o.name, mrp = worth, offerMin = o.minBill)
         }
+        if (!earned) line.offerMin = null
         line.qty += 1
         renderGrid()
         renderCart()
@@ -1195,6 +1215,11 @@ class MainActivity : ParchiActivity() {
             .setView(form)
             .setPositiveButton(R.string.btn_save, null)
             .setNegativeButton(android.R.string.cancel, null)
+        // A free line stays free, or the bill would charge for it and still print FREE.
+        if (line?.foc != null) {
+            price.isEnabled = false
+            builder.setMessage(R.string.free_line_price)
+        }
         if (line != null) builder.setNeutralButton(R.string.btn_remove) { _, _ -> step(line, -line.qty) }
         val dialog = builder.create()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
@@ -1516,7 +1541,6 @@ class MainActivity : ParchiActivity() {
         val no = Tables.rounds(this, setOf(order.id)).count { r -> r.lines.any { it.qty > 0 } }
         val name = tableName.ifBlank { table.name }
         if (withKot) {
-            Kot.markPrinted(this, listOf(round.id))
             Printer.round(this, name, round, no, order.covers) { err ->
                 if (err != null && !isFinishing) Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show()
             }

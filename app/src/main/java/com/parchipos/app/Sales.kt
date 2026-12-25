@@ -259,7 +259,7 @@ object Sales {
     /**
      * A platform order put on the wrong platform or restaurant (Swiggy for
      * Zomato, say). Its lines take the right platform's prices from the menu
-     * (a line the menu doesn't price there keeps its own), so its total and
+     * (a line the menu doesn't price there keeps its own, and a free one stays free), so its total and
      * expected payout follow. Both the payment group (the platform) and the
      * content (the listing and lines) are stamped.
      */
@@ -268,6 +268,8 @@ object Sales {
         val key = channel + (listing?.let { ":" + it.id } ?: "")
         edit(c, uid, "payment", approval) { s ->
             val lines = s.lines.map { l ->
+                // Given free, it is free on any platform.
+                if (l.foc != null) return@map l
                 val item = l.itemId?.let(menu::get) ?: return@map l
                 val price = if (l.variant != null) item.sizesOn(key).find { it.label == l.variant }?.priceOn(key) else item.priceOn(key)
                 if (price == null) l else l.copy(price = price)

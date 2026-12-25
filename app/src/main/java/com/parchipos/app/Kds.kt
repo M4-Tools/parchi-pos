@@ -57,20 +57,22 @@ object Kds {
             }
             out += ticket("bill:" + s.uid, "Token " + s.label, how, s.time, s.lines.map { it.name to it.qty }, s.remark, status)
         }
-        val waiting = HashSet<String>()
         val orders = Tables.orders(c).filter { it.status != Tables.CANCELLED }.associateBy { it.id }
         val rounds = Tables.rounds(c, orders.keys).filter { Bom.dayOf(it.time) == day }
-        Kot.pending(c, rounds).forEach { waiting += it.id }
+        val waiting = Kot.unsent(c, rounds)
         val tables = Tables.tables(c, includeOff = true).associateBy { it.id }
         for ((orderId, list) in rounds.groupBy { it.orderId }) {
             val name = orders[orderId]?.let { o -> tables[Tables.root(orders, o).tableId]?.name } ?: "?"
             var no = 0
-            for (r in Tables.rounds(c, setOf(orderId))) {
+            val whole = Tables.rounds(c, setOf(orderId))
+            for (r in whole) {
                 if (r.lines.all { it.qty < 0 }) continue
                 no++
                 if (r !in list || r.id in waiting) continue
-                out += ticket("round:" + r.id, "$name · round $no", c.getString(R.string.order_dine_in) + if (r.source == "qr") " · QR" else "",
-                    r.time, r.lines.filter { it.qty > 0 }.map { it.name to it.qty }, r.remark, status)
+                // A KOT printed later leaves out what was taken back before it: so does the screen.
+                val lines = if (r.kot) r.lines else Kot.left(r, whole).ifEmpty { r.lines }
+                out += ticket(roundId(r.id), "$name · round $no", c.getString(R.string.order_dine_in) + if (r.source == "qr") " · QR" else "",
+                    r.time, lines.filter { it.qty > 0 }.map { it.name to it.qty }, r.remark, status)
             }
         }
         return out.sortedBy { it.sentAt }
@@ -80,6 +82,17 @@ object Kds {
         val d = status[id]?.data
         return Ticket(id, label, how, at, lines, remark, d?.optString("status", PENDING) ?: PENDING,
             d?.optLong("startedAt", 0)?.takeIf { it > 0 }, d?.optLong("readyAt", 0)?.takeIf { it > 0 })
+    }
+
+    /** The [KIND] record of a table round's KOT. */
+    fun roundId(id: String): String = "round:$id"
+
+    /** A round saved without its KOT has gone to the kitchen: a record, so every phone knows ([Kot]). */
+    fun sent(c: Context, round: String) {
+        val id = roundId(round)
+        if (Store.record(c, KIND, id) != null) return
+        val data = JSONObject().put("status", PENDING).put("startedAt", 0).put("readyAt", 0)
+        Store.saveRecord(c, Store.Rec(KIND, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = true))
     }
 
     /** Moves a KOT on: started now, or ready now (a ready one can be taken back to preparing). */

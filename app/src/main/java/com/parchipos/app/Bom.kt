@@ -64,7 +64,7 @@ object Bom {
         val changeNote: String = "",
     ) {
         /** The recipe this is a version of: one per dish and size, one per semi-finished item. */
-        val key: String get() = recipeId(target, itemId, variant, stockId)
+        val key: String get() = recipeKey(target, itemId, variant, stockId)
         /** A version with no lines ends the recipe from its date. */
         val removed: Boolean get() = lines.isEmpty()
     }
@@ -100,6 +100,12 @@ object Bom {
 
     // ── reading ─────────────────────────────────────────────────────────
 
+    /**
+     * Versions in order. Two phones that saved before syncing both hold a version 3: the one
+     * saved later counts as the newer, on every phone, and the other stays in the history.
+     */
+    private val byVersion: Comparator<Recipe> = compareBy<Recipe> { it.version }.thenBy { it.savedAt }.thenBy { it.id }
+
     /** Every version of every recipe. Use [activeOn] for the ones in force on a day. */
     fun recipes(c: Context): List<Recipe> = Store.records(c, RECIPE).mapNotNull(::recipeFrom)
 
@@ -109,17 +115,17 @@ object Bom {
      * leaves none. Lists already reduced pass through unchanged.
      */
     fun activeOn(all: List<Recipe>, day: String): List<Recipe> =
-        all.groupBy { it.key }.mapNotNull { (_, vs) -> vs.filter { it.validFrom <= day }.maxWithOrNull(compareBy<Recipe> { it.validFrom }.thenBy { it.version }) }
+        all.groupBy { it.key }.mapNotNull { (_, vs) -> vs.filter { it.validFrom <= day }.maxWithOrNull(compareBy<Recipe> { it.validFrom }.then(byVersion)) }
             .filter { !it.removed }
 
     /** The recipes in force today. */
     fun current(c: Context): List<Recipe> = activeOn(recipes(c), dayOf(Cloud.now(c)))
 
     /** The newest version of each recipe, a dated change still to come included: what the editor starts from. */
-    fun latest(all: List<Recipe>, key: String): Recipe? = all.filter { it.key == key }.maxWithOrNull(compareBy<Recipe> { it.version })
+    fun latest(all: List<Recipe>, key: String): Recipe? = all.filter { it.key == key }.maxWithOrNull(byVersion)
 
     /** One recipe's versions, newest first. */
-    fun history(all: List<Recipe>, key: String): List<Recipe> = all.filter { it.key == key }.sortedByDescending { it.version }
+    fun history(all: List<Recipe>, key: String): List<Recipe> = all.filter { it.key == key }.sortedWith(byVersion.reversed())
 
     fun batches(c: Context): List<Batch> = Store.records(c, PRODUCTION).mapNotNull(::batchFrom).sortedBy { it.time }
 
@@ -173,8 +179,13 @@ object Bom {
         Store.saveRecord(c, if (kind == RECIPE) Manager.signed(c, rec) else rec)
     }
 
-    /** One recipe per dish and size, and one per semi-finished stock item: saving one replaces it. */
-    fun recipeId(target: String, itemId: String?, variant: String?, stockId: String?): String =
+    /**
+     * Which recipe a version belongs to: one per dish and size, and one per semi-finished stock
+     * item. Not a record's id: the server's ids are unique across the account, and another outlet
+     * has its own recipe for the same dish. (Versions saved before that used it as their id, and
+     * are still read.)
+     */
+    fun recipeKey(target: String, itemId: String?, variant: String?, stockId: String?): String =
         if (target == MENU) "rcp_m_${itemId}_${variant ?: "*"}" else "rcp_s_$stockId"
 
     /**
@@ -183,10 +194,10 @@ object Bom {
      * it keeps using the one that was in force. [by] and [role] say who saved it.
      */
     fun saveRecipe(c: Context, r: Recipe, validFrom: String? = null, by: String = "", role: String = "", note: String = ""): Recipe {
-        val key = recipeId(r.target, r.itemId, r.variant, r.stockId)
+        val key = recipeKey(r.target, r.itemId, r.variant, r.stockId)
         val versions = recipes(c).filter { it.key == key }
         val n = (versions.maxOfOrNull { it.version } ?: 0) + 1
-        val rec = r.copy(id = if (n == 1) key else "${key}_v$n", version = n, validFrom = validFrom ?: dayOf(Cloud.now(c)),
+        val rec = r.copy(id = "rcp_" + UUID.randomUUID().toString().replace("-", ""), version = n, validFrom = validFrom ?: dayOf(Cloud.now(c)),
             savedAt = Cloud.now(c), savedBy = by.take(60), savedRole = role, changeNote = note.trim().take(200))
         save(c, RECIPE, rec.id, recipeJson(rec))
         return rec

@@ -88,7 +88,8 @@ class OffersPlatformTest {
         val now = System.currentTimeMillis()
         Sales.record(c, Sale(id = Sales.billId(now, "", 1), token = 1, time = now, payment = ONLINE, customer = "",
             channel = Channels.SWIGGY, channelOrderId = "S1", orderType = OrderType.DELIVERY,
-            lines = listOf(SaleLine("Veg Momos", 110.0, 2, itemId = "itm_m"), SaleLine("Extra", 15.0, 1, custom = true))))
+            lines = listOf(SaleLine("Veg Momos", 110.0, 2, itemId = "itm_m"), SaleLine("Extra", 15.0, 1, custom = true),
+                SaleLine("Veg Momos (FOC)", 0.0, 1, itemId = "itm_m", foc = "Free momos", mrp = 110.0))))
         val s = Sales.all(c).single()
 
         Sales.setChannel(c, s.uid, Channels.ZOMATO, null)
@@ -97,6 +98,8 @@ class OffersPlatformTest {
         assertEquals(ONLINE, now2.payment)
         assertEquals(120.0, now2.lines[0].price, 0.0)   // Zomato's price
         assertEquals(15.0, now2.lines[1].price, 0.0)    // not on the menu: kept
+        assertEquals(0.0, now2.lines[2].price, 0.0)     // given free: still free
+        assertEquals("Free momos", now2.lines[2].foc)
         assertEquals(255.0, now2.total, 0.0)
         assertEquals("S1", now2.channelOrderId)
     }

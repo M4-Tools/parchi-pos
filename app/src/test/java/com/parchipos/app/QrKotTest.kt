@@ -65,4 +65,29 @@ class QrKotTest {
         QrKot.setEnabled(c, true)
         assertTrue(QrKot.toPrint(c, me, page, System.currentTimeMillis()).isEmpty())
     }
+
+    @Test fun aFailedPrintWaitsForPrintKotAndIsNotForgotten() {
+        QrKot.setEnabled(c, true)
+        val page = JSONArray().put(round("rnd_qr", time = System.currentTimeMillis() - 60_000))
+        val onTable = Tables.Round("rnd_qr", "ord_1", "dev_omni", "QR order", now, listOf(Tables.Line("Masala Tea", 25.0, 2)), synced = true, source = "qr")
+        assertTrue(Kot.pending(c, listOf(onTable)).isEmpty())
+        QrKot.arrived(c, me, page)
+        QrKot.printed(c, "rnd_qr", "no paper")
+        // Not printed again by itself, and offered on the table.
+        assertTrue(QrKot.toPrint(c, me, page, System.currentTimeMillis()).isEmpty())
+        assertEquals(listOf("rnd_qr"), Kot.pending(c, listOf(onTable)).map { it.id })
+        // Print KOT sends it: done, for good.
+        Kot.markPrinted(c, listOf("rnd_qr"))
+        assertTrue(Kot.pending(c, listOf(onTable)).isEmpty())
+        assertTrue(QrKot.toPrint(c, me, page, System.currentTimeMillis()).isEmpty())
+    }
+
+    @Test fun aPrintThatWorkedLeavesNothingWaiting() {
+        QrKot.setEnabled(c, true)
+        val page = JSONArray().put(round("rnd_ok", time = System.currentTimeMillis() - 60_000))
+        QrKot.arrived(c, me, page)
+        QrKot.printed(c, "rnd_ok", null)
+        assertTrue(QrKot.waiting(c).isEmpty())
+        assertTrue(QrKot.toPrint(c, me, page, System.currentTimeMillis()).isEmpty())
+    }
 }
