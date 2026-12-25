@@ -62,6 +62,8 @@ class SalesActivity : ParchiActivity() {
         findViewById<Button>(R.id.btnAddWastage).setOnClickListener { addWastage() }
         findViewById<Button>(R.id.btnStock).setOnClickListener { startActivity(android.content.Intent(this, StockActivity::class.java).putExtra(StockActivity.EXTRA_DAY, SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time))) }
         findViewById<Button>(R.id.btnCustomers).setOnClickListener { startActivity(android.content.Intent(this, CustomersActivity::class.java)) }
+        findViewById<Button>(R.id.btnReports).setOnClickListener { startActivity(android.content.Intent(this, ReportsActivity::class.java)) }
+        findViewById<Button>(R.id.btnKitchen).setOnClickListener { startActivity(android.content.Intent(this, KitchenActivity::class.java)) }
         noBills = findViewById(R.id.noBills)
         billList = findViewById(R.id.billList)
 

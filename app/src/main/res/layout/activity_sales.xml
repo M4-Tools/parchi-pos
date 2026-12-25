@@ -240,6 +240,25 @@
                 android:text="@string/btn_customers" />
         </LinearLayout>
 
+        <!-- Reports to download, and the kitchen's KOT timers. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnReports"
+                style="@style/PayButton"
+                android:text="@string/btn_reports" />
+
+            <Button
+                android:id="@+id/btnKitchen"
+                style="@style/PayButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_kitchen" />
+        </LinearLayout>
+
         <!-- Items sold: name, how many, and what they came to (SalesActivity.renderItems). -->
         <LinearLayout
             android:id="@+id/dayItems"

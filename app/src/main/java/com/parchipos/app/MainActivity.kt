@@ -1455,6 +1455,7 @@ class MainActivity : ParchiActivity() {
             payment = if (ch != null) ONLINE else payment,
             split = if (ch == null && payment == SPLIT) split.orEmpty() else emptyMap(),
             customer = if (ch != null) "" else name,
+            kot = kot,
             customerPhone = if (ch != null) "" else Contacts.normalize(customerPhone.text.toString()),
             discount = discountAmount(cart.values.sumOf { it.price * it.qty }),
             discountReason = discountReason,

@@ -562,6 +562,49 @@ Each item then shows:
 
 For now the stock register is kept on the phone it is entered on, so count and enter purchases on one phone. It doesn't go to Parchi Cloud yet, and leaving an account keeps it.
 
+## Recipes (BOM) and production batches
+
+The bill of materials follows OmniPOS's recipes and production batches. Open it from **Stock & purchases → Recipes (BOM)**.
+
+- **Menu recipes:** what one sale of a dish takes from stock, for any size or for one size of its own. For example, *Kunafa Waffle* takes 150 g Waffle batter and 30 g Nutella. Each ingredient line has:
+  - its own unit, which converts g↔kg and ml↔ltr;
+  - an optional **loss %** for frying or trimming: 100 g at 10% loss takes 111 g.
+- **Automatic deduction:** every bill takes its dishes' ingredients off stock as it is rung up. Wastage of a dish comes off through its recipe too. The older direct links on stock items still count for anything a recipe doesn't name.
+- **Semi-finished items:** things made here in batches, such as batter, gravy or dough. Each has a production recipe with a yield: one batch of Waffle batter makes 2 kg from 1 kg Maida and 1 ltr Milk.
+- **+ Production batch:** pick what was made and how many batches. The screen shows what that takes from stock. Then enter the good output and anything spoiled.
+  - The ingredients come off stock and the output goes on.
+  - The batch is numbered (PB-261225-01) and costed at the ingredients' last purchase prices.
+  - Tap a batch to see its ingredients or to void it.
+- **Import recipes / Export recipes (CSV):** one ingredient a row: `recipe_for,size,yield,ingredient,qty,unit,loss_pct`. Export, edit in a spreadsheet, and import again. A new ingredient name becomes a stock item.
+
+The Stock screen then shows:
+- **In stock now:** each item with every bill already taken off, worked out from its latest count. Items under their **reorder level** (set on the stock item) or below zero are flagged red.
+- **The day's sum:** opening + bought + made − sold − wasted − used in production = closing, against the count.
+
+## Kitchen (KOT times)
+
+**Sales → Kitchen (KOT times)** shows today's KOTs, oldest first:
+- counter, Swiggy and Zomato bills that printed a KOT;
+- table rounds that went to the kitchen, including QR orders.
+
+Each KOT shows its items, remarks and a running clock:
+- green at first;
+- amber at two thirds of the **target time** (15 minutes by default; tap it to change);
+- red once it is late.
+
+**Start** and **Ready** record when it was started and finished. **Ready** lists the finished ones with their times, and the header gives the day's average and how many were late. Keep this screen on one phone or tablet in the kitchen: the start and ready times are kept on that device.
+
+## Reports
+
+**Sales → Reports:** pick Today, Yesterday, Week, Month, or any From and To dates.
+
+**On screen:** sales, bills, average bill, GST, cash, UPI, credit, platforms, average KOT time, late KOTs, purchases, stock consumed at cost, and the top items.
+
+**Downloads (CSV):**
+- **Sales:** sales register (bill-wise with taxable value, CGST and SGST), item-wise sales, GST summary by day and rate, payments by day, and sales line by line.
+- **Stock:** consumption (by recipe, wastage and production, with value), stock register (day by day with variance), stock now (with reorder flags), purchases, production batches, and wastage.
+- **Other:** KOT times, expenses, and customers.
+
 ## Cloud sync (IceCreamOS)
 
 *For devices not connected to Parchi Cloud. Connecting a device to Parchi

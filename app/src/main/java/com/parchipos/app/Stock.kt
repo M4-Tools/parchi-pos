@@ -32,13 +32,22 @@ object Stock {
     const val COUNT = "stockCount"
     const val OPEN = "OPEN"
     const val CLOSE = "CLOSE"
+    /** Bought in as it is (milk, flour, bottled drinks). */
+    const val RAW = "RAW"
+    /** Made here in batches from other stock ([Bom] production recipe): batter, gravy, dough. */
+    const val SEMI = "SEMI"
 
     val UNITS = listOf("pcs", "kg", "g", "ltr", "ml", "pack", "box", "tub", "bottle", "plate")
 
     /** One menu item (one of its sizes, or any size when [variant] is null) taking [qty] of the stock item per sale. */
     data class Use(val itemId: String, val variant: String?, val qty: Double, val label: String)
 
-    data class Item(val id: String, val name: String, val unit: String, val uses: List<Use>, val active: Boolean, val sort: Double)
+    data class Item(
+        val id: String, val name: String, val unit: String, val uses: List<Use>, val active: Boolean, val sort: Double,
+        val kind: String = RAW,
+        /** Low-stock mark: at or under this, the item is flagged to reorder (or make); 0 for none. */
+        val reorder: Double = 0.0,
+    )
 
     data class Purchase(
         val id: String, val day: String, val time: Long, val stockId: String, val qty: Double,
@@ -63,8 +72,14 @@ object Stock {
         val counted: Double?,
         /** Rupees each, from the latest purchase up to that day. */
         val unitCost: Double?,
+        /** Made here that day in production batches (a semi-finished item). */
+        val produced: Double = 0.0,
+        /** Taken by that day's production batches as an ingredient. */
+        val usedInProduction: Double = 0.0,
     ) {
-        val expected: Double get() = opening + purchased - sold - wasted
+        val expected: Double get() = opening + purchased + produced - sold - wasted - usedInProduction
+        /** Everything that left stock that day: sales (by recipe), wastage and production. */
+        val consumed: Double get() = sold + wasted + usedInProduction
         val variance: Double? get() = counted?.let { round3(it - expected) }
         /** A difference worth looking into: anything beyond rounding. */
         val flagged: Boolean get() = variance?.let { Math.abs(it) > 0.0005 } ?: false
@@ -86,30 +101,96 @@ object Stock {
 
     /** The day's reconciliation, every active stock item, from what this phone holds. */
     fun reconcile(c: Context, day: String): List<Row> =
-        reconcile(items(c), purchases(c), counts(c), Sales.forDay(c, day), Wastage.forDay(c, day), day)
+        reconcile(items(c), purchases(c), counts(c), Sales.forDay(c, day), Wastage.forDay(c, day), day, Bom.recipes(c), Bom.batches(c))
+
+    /** One day's movements of a stock item. */
+    data class Move(val purchased: Double = 0.0, val produced: Double = 0.0, val sold: Double = 0.0, val wasted: Double = 0.0, val usedInProduction: Double = 0.0) {
+        val net: Double get() = purchased + produced - sold - wasted - usedInProduction
+    }
+
+    /**
+     * What came in and went out of each stock item on [day]: purchases,
+     * production batches (output in, ingredients out), the day's bills through
+     * their recipes ([Bom.forSale]) and the wastage register (a dish through its
+     * recipe, a raw material by its name). Voided ones are left out.
+     */
+    fun movements(items: List<Item>, purchases: List<Purchase>, bills: List<Sale>, wastage: List<Wastage.Entry>, day: String,
+                  recipes: List<Bom.Recipe> = emptyList(), batches: List<Bom.Batch> = emptyList()): Map<String, Move> {
+        val bought = HashMap<String, Double>(); val made = HashMap<String, Double>(); val sold = HashMap<String, Double>()
+        val waste = HashMap<String, Double>(); val toMake = HashMap<String, Double>()
+        fun add(m: HashMap<String, Double>, k: String, v: Double) { m[k] = (m[k] ?: 0.0) + v }
+        purchases.filter { !it.voided && it.day == day }.forEach { add(bought, it.stockId, it.qty) }
+        batches.filter { !it.voided && it.day == day }.forEach { b -> add(made, b.stockId, b.produced); b.components.forEach { (k, v) -> add(toMake, k, v) } }
+        for (bill in bills) if (!bill.voided && bill.day == day) for (l in bill.lines) Bom.forSale(recipes, items, l.itemId, l.variant, l.qty.toDouble()).forEach { (k, v) -> add(sold, k, v) }
+        for (w in wastage) {
+            if (w.voided || w.day != day) continue
+            if (w.material) items.filter { it.name.trim().equals(w.name.trim(), ignoreCase = true) }.forEach { i -> convert(w.qty, w.unit, i.unit)?.let { add(waste, i.id, it) } }
+            else Bom.forSale(recipes, items, w.itemId, w.variant, w.qty).forEach { (k, v) -> add(waste, k, v) }
+        }
+        return items.associate { i -> i.id to Move(bought[i.id] ?: 0.0, made[i.id] ?: 0.0, sold[i.id] ?: 0.0, waste[i.id] ?: 0.0, toMake[i.id] ?: 0.0) }
+    }
 
     /**
      * The arithmetic, without Android: [bills] and [wastage] are the day's
-     * (voided ones are left out here), [purchases] and [counts] any days.
+     * (voided ones are left out here), [purchases], [counts] and [batches] any days.
      */
-    fun reconcile(items: List<Item>, purchases: List<Purchase>, counts: List<Count>, bills: List<Sale>, wastage: List<Wastage.Entry>, day: String): List<Row> {
+    fun reconcile(items: List<Item>, purchases: List<Purchase>, counts: List<Count>, bills: List<Sale>, wastage: List<Wastage.Entry>, day: String,
+                  recipes: List<Bom.Recipe> = emptyList(), batches: List<Bom.Batch> = emptyList()): List<Row> {
         val live = purchases.filter { !it.voided }
-        val lines = bills.filter { !it.voided && it.day == day }.flatMap { it.lines }
-        val waste = wastage.filter { !it.voided && it.day == day }
+        val moves = movements(items, purchases, bills, wastage, day, recipes, batches)
         return items.map { item ->
             val open = counts.filter { it.stockId == item.id && it.day == day && it.type == OPEN }.maxByOrNull { it.time }
             val lastClose = counts.filter { it.stockId == item.id && it.day < day && it.type == CLOSE }.maxWithOrNull(compareBy<Count> { it.day }.thenBy { it.time })
             val opening = open?.qty ?: lastClose?.qty ?: 0.0
             val from = if (open != null) "" else lastClose?.day
-            val purchased = live.filter { it.stockId == item.id && it.day == day }.sumOf { it.qty }
-            val sold = lines.sumOf { l -> l.qty * perSale(item, l.itemId, l.variant) }
-            val wasted = waste.sumOf { w ->
-                if (w.material) { if (w.name.trim().equals(item.name.trim(), ignoreCase = true)) convert(w.qty, w.unit, item.unit) ?: 0.0 else 0.0 }
-                else w.qty * perSale(item, w.itemId, w.variant)
-            }
+            val m = moves.getValue(item.id)
             val counted = counts.filter { it.stockId == item.id && it.day == day && it.type == CLOSE }.maxByOrNull { it.time }?.qty
             val cost = live.filter { it.stockId == item.id && it.day <= day && it.unitCost != null }.maxByOrNull { it.time }?.unitCost
-            Row(item, round3(opening), from, round3(purchased), round3(sold), round3(wasted), counted?.let(::round3), cost)
+                ?: batches.filter { !it.voided && it.stockId == item.id && it.day <= day && it.unitCost != null }.maxByOrNull { it.time }?.unitCost
+            Row(item, round3(opening), from, round3(m.purchased), round3(m.sold), round3(m.wasted), counted?.let(::round3), cost, round3(m.produced), round3(m.usedInProduction))
+        }
+    }
+
+    /** Each stock item's price per unit on or before [day]: its last purchase, else its last batch's cost. */
+    fun lastCosts(c: Context, day: String): Map<String, Double> {
+        val out = HashMap<String, Double>()
+        Bom.batches(c).filter { !it.voided && it.day <= day }.forEach { b -> b.unitCost?.let { out[b.stockId] = it } }
+        purchases(c).filter { !it.voided && it.day <= day }.forEach { p -> p.unitCost?.let { out[p.stockId] = it } }
+        return out
+    }
+
+    /** What an item holds now, and from which count that was worked out (null: from nothing, all movements). */
+    data class Level(val item: Item, val qty: Double, val since: Count?) {
+        val low: Boolean get() = item.reorder > 0 && qty <= item.reorder
+    }
+
+    /**
+     * Stock as it stands at the end of [today], with every bill taken off by its
+     * recipe as it was rung up: the latest count (a morning count holds before that
+     * day's movements, an evening count after them), then each day's movements since.
+     */
+    fun levels(c: Context, today: String = Bom.dayOf(Cloud.now(c))): List<Level> {
+        val items = items(c)
+        val counts = counts(c)
+        val purchases = purchases(c)
+        val recipes = Bom.recipes(c)
+        val batches = Bom.batches(c)
+        val anchors = items.associate { i ->
+            i.id to counts.filter { it.stockId == i.id && it.day <= today }.maxWithOrNull(compareBy<Count> { it.day }.thenBy { if (it.type == CLOSE) 1 else 0 }.thenBy { it.time })
+        }
+        val from = anchors.values.filterNotNull().minOfOrNull { it.day } ?: "00000000"
+        val bills = Sales.between(c, from, today)
+        val waste = Wastage.all(c).filter { it.day in from..today }
+        val days = (bills.map { it.day } + waste.map { it.day } + purchases.map { it.day } + batches.map { it.day }).filter { it in from..today }.toSortedSet()
+        val byDay = days.associateWith { d -> movements(items, purchases, bills, waste, d, recipes, batches) }
+        return items.map { i ->
+            val a = anchors[i.id]
+            var q = a?.qty ?: 0.0
+            for ((d, moves) in byDay) {
+                val counts = a == null || d > a.day || (d == a.day && a.type == OPEN)
+                if (counts) q += moves[i.id]?.net ?: 0.0
+            }
+            Level(i, round3(q), a)
         }
     }
 
@@ -140,9 +221,10 @@ object Stock {
         Store.saveRecord(c, Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = false))
     }
 
-    fun saveItem(c: Context, id: String?, name: String, unit: String, uses: List<Use>, active: Boolean = true): Item {
+    fun saveItem(c: Context, id: String?, name: String, unit: String, uses: List<Use>, active: Boolean = true, kind: String? = null, reorder: Double? = null): Item {
         val prev = id?.let { Store.record(c, ITEM, it) }?.let(::itemFrom)
-        val item = Item(id ?: newId("stk_"), name.trim().take(60), unit, uses, active, prev?.sort ?: (items(c, includeOff = true).maxOfOrNull { it.sort } ?: 0.0) + 1)
+        val item = Item(id ?: newId("stk_"), name.trim().take(60), unit, uses, active, prev?.sort ?: (items(c, includeOff = true).maxOfOrNull { it.sort } ?: 0.0) + 1,
+            kind ?: prev?.kind ?: RAW, reorder ?: prev?.reorder ?: 0.0)
         save(c, ITEM, item.id, itemJson(item))
         return item
     }
@@ -177,7 +259,7 @@ object Stock {
 
     // ── records ⇄ objects ───────────────────────────────────────────────
 
-    private fun itemJson(i: Item) = JSONObject().put("name", i.name).put("unit", i.unit).put("active", i.active).put("sort", i.sort)
+    private fun itemJson(i: Item) = JSONObject().put("name", i.name).put("unit", i.unit).put("active", i.active).put("sort", i.sort).put("kind", i.kind).put("reorder", i.reorder)
         .put("uses", JSONArray().apply { i.uses.forEach { u -> put(JSONObject().put("itemId", u.itemId).put("variant", u.variant ?: JSONObject.NULL).put("qty", u.qty).put("label", u.label)) } })
 
     private fun itemFrom(r: Store.Rec): Item? {
@@ -188,7 +270,8 @@ object Stock {
             val u = arr.optJSONObject(k) ?: return@mapNotNull null
             Use(u.optString("itemId"), u.optStringOrNull("variant"), u.optDouble("qty", 0.0).takeIf { !it.isNaN() } ?: 0.0, u.optString("label"))
         }
-        return Item(r.id, d.optString("name"), d.optString("unit", "pcs"), uses, d.optBoolean("active", true), d.optDouble("sort", 0.0))
+        return Item(r.id, d.optString("name"), d.optString("unit", "pcs"), uses, d.optBoolean("active", true), d.optDouble("sort", 0.0),
+            d.optString("kind", RAW).ifEmpty { RAW }, d.optDouble("reorder", 0.0).takeIf { !it.isNaN() } ?: 0.0)
     }
 
     private fun purchaseJson(p: Purchase) = JSONObject().put("day", p.day).put("time", p.time).put("stockId", p.stockId).put("qty", p.qty)
@@ -220,12 +303,13 @@ object Stock {
     /** The day's reconciliation as a spreadsheet, one row per stock item. */
     fun toCsv(day: String, rows: List<Row>): String {
         val date = if (day.length == 8) "${day.take(4)}-${day.substring(4, 6)}-${day.takeLast(2)}" else day
-        val sb = StringBuilder("date,item,unit,opening,purchased,sold,wasted,closing_calculated,closing_counted,variance,variance_value,flag\n")
+        val sb = StringBuilder("date,item,unit,opening,purchased,sold,wasted,closing_calculated,closing_counted,variance,variance_value,flag,produced,used_in_production\n")
         for (r in rows) {
             sb.append(listOf(
                 date, r.item.name, r.item.unit, qty(r.opening), qty(r.purchased), qty(r.sold), qty(r.wasted), qty(r.expected),
                 r.counted?.let(::qty) ?: "", r.variance?.let(::qty) ?: "", r.varianceValue?.let { Sales.money(it) } ?: "",
                 when { r.counted == null -> "NOT COUNTED"; !r.flagged -> "OK"; (r.variance ?: 0.0) < 0 -> "SHORT"; else -> "EXCESS" },
+                qty(r.produced), qty(r.usedInProduction),
             ).joinToString(",") { Sales.csvCell(it) }).append('\n')
         }
         return sb.toString()

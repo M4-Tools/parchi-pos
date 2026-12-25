@@ -143,6 +143,8 @@ data class Sale(
      * Ten digits, or "" when not asked.
      */
     val customerPhone: String = "",
+    /** False when the order went without a KOT (turned off at the till): the kitchen screen leaves it out. */
+    val kot: Boolean = true,
 ) {
     /** What came into the drawer in cash for this bill: all of a cash bill, a split bill's cash part. */
     val paidCash: Double get() = when (payment) { "CASH" -> total; SPLIT -> split["CASH"] ?: 0.0; else -> 0.0 }
@@ -192,6 +194,9 @@ object Sales {
     fun all(c: Context): List<Sale> = shown(c, null, null)
 
     fun forDay(c: Context, day: String): List<Sale> = shown(c, "day = ?", arrayOf(day))
+
+    /** The bills of [from] to [to] (yyyyMMdd, both included), as the screens show them: for reports and stock. */
+    fun between(c: Context, from: String, to: String): List<Sale> = shown(c, "day >= ? AND day <= ?", arrayOf(from, to))
 
     /** Credit bills, voided ones included, for the dues screens. */
     fun onCredit(c: Context): List<Sale> = shown(c, "payment = ?", arrayOf(CREDIT))

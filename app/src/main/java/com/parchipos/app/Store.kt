@@ -505,6 +505,7 @@ internal object Bills {
         else o.remove("split")
         o.put("customer", s.customer)
         o.putOrRemove("customerPhone", s.customerPhone.ifBlank { null })
+        if (!s.kot) o.put("kot", false) else o.remove("kot")
         o.putOrRemove("customerId", s.customerId)
         o.putOrRemove("invoiceNo", s.invoiceNo)
         o.putOrRemove("orderId", s.orderId)
@@ -609,6 +610,7 @@ internal object Bills {
             listingName = o.optStringOrNull("listingName"),
             remark = o.optString("remark", ""),
             customerPhone = o.optString("customerPhone", ""),
+            kot = o.optBoolean("kot", true),
             split = o.optJSONObject("split")?.let { sp -> sp.keys().asSequence().filter { it == "CASH" || it == "UPI" }.associateWith { Protocol.rupees(sp.optLong(it)) } } ?: emptyMap(),
         )
     }

@@ -77,6 +77,22 @@
             android:label="@string/title_stock" />
 
         <activity
+            android:name=".RecipesActivity"
+            android:exported="false"
+            android:label="@string/title_recipes" />
+
+        <activity
+            android:name=".ReportsActivity"
+            android:exported="false"
+            android:label="@string/title_reports" />
+
+        <activity
+            android:name=".KitchenActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/title_kitchen" />
+
+        <activity
             android:name=".CustomersActivity"
             android:exported="false"
             android:label="@string/title_customers" />
