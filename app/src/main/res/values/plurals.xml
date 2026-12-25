@@ -130,4 +130,8 @@
         <item quantity="one">%d item to reorder or count</item>
         <item quantity="other">%d items to reorder or count</item>
     </plurals>
+    <plurals name="n_materials">
+        <item quantity="one">%d material</item>
+        <item quantity="other">%d materials</item>
+    </plurals>
 </resources>

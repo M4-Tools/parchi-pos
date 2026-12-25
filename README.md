@@ -581,6 +581,46 @@ The Stock screen then shows:
 - **In stock now:** each item with every bill already taken off, worked out from its latest count. Items under their **reorder level** (set on the stock item) or below zero are flagged red.
 - **The day's sum:** opening + bought + made − sold − wasted − used in production = closing, against the count.
 
+**Recipe versions:**
+- Every save of a recipe is a new version, in force from a day you pick (today by default). The old version stays.
+- Every day before the new version keeps using the old one, so last week's stock and consumption never change.
+- Saving or removing a recipe needs an owner's or manager's PIN, and their name goes on the version. A phone without staff PINs saves under its own name and says so.
+- **History of this recipe** (in the editor) and **Recipe change history** (on the Recipes screen) list every version: when it starts, who saved it, their note, and what changed line by line.
+
+## Materials, suppliers and the till
+
+**Materials** (Stock → Materials) is the material master:
+- Each material has a name, category, unit, bought in or made here, a reorder level, and the **packs** it comes in (1 ltr pouch = 1 ltr, Crate of 12 = 12 ltr).
+- The list shows what is in stock now and the last price; low items are red.
+- A material is switched off, never deleted, and its unit can't change once it has counts or purchases.
+
+**Purchase entry** asks for:
+- the material, loose or in one of its packs ("2 × Crate of 12" puts 24 ltr into stock);
+- the total cost;
+- the **supplier**;
+- their bill or challan number;
+- whether it is **owed**, or was paid now in cash, UPI or bank.
+
+**Suppliers (ledger)** (Stock → Suppliers):
+- Each supplier has an account: opening balance + purchases − payments = what is owed.
+- Tap a supplier for their statement, with a running balance, then **Record payment**, **Edit** or **Export**.
+- A purchase voided in Stock takes its on-the-spot payment with it. A payment voided on the statement is owed again.
+- Cash paid to a supplier comes out of the till.
+
+**The till** (on the Sales screen) is one for the outlet, whichever phone rang the bills up:
+- **Open till** with the cash in the drawer. Last night's count is filled in.
+- **Close till** with the cash counted. The figures show after the count is entered:
+
+      opening + cash sales (every phone) + dues collected in cash − cash expenses − cash paid to suppliers = should be in the drawer
+
+- The difference is highlighted: red when short, amber when over.
+- **Reopen till** needs a manager's PIN where the outlet has them.
+- Open and close it on one phone: the till record and supplier payments are kept on that phone.
+
+**Prices are the owner's:** changing a menu price, a size's price or a platform price, and changing a price at the till, all need the owner's PIN (a manager's where the outlet has no owner with a PIN), whatever the till rules say.
+
+**Swiggy / Zomato packing:** a platform order's packing charge is owed by the platform too. The Sales tiles, the day summary and the reports show what each platform owes as food + packing. The payments and sales-register CSVs have packing and due columns.
+
 ## Kitchen (KOT times)
 
 **Sales → Kitchen (KOT times)** shows today's KOTs, oldest first:

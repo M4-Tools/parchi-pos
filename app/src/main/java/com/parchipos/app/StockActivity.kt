@@ -77,6 +77,10 @@ class StockActivity : ParchiActivity() {
             getString(R.string.btn_stock_items) to { manageItems() },
         ))
         body.addView(buttonRow(
+            getString(R.string.btn_suppliers) to { startActivity(Intent(this, SuppliersActivity::class.java)) },
+            getString(R.string.btn_reports) to { startActivity(Intent(this, ReportsActivity::class.java)) },
+        ))
+        body.addView(buttonRow(
             getString(R.string.btn_recipes) to { startActivity(Intent(this, RecipesActivity::class.java)) },
             getString(R.string.btn_production) to { produce() },
         ))
@@ -192,7 +196,8 @@ class StockActivity : ParchiActivity() {
 
     private fun purchaseRow(p: Stock.Purchase, item: Stock.Item?): View {
         val unit = item?.unit ?: ""
-        val line = listOf("+${Stock.qty(p.qty)} $unit ${item?.name ?: "?"}", if (p.cost > 0) MainActivity.rs(p.cost) else "", p.supplier).filter { it.isNotBlank() }.joinToString("  ·  ")
+        val line = listOf("+${Stock.qty(p.qty)} $unit ${item?.name ?: "?"}" + (p.packText.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""),
+            if (p.cost > 0) MainActivity.rs(p.cost) else "", p.supplier, p.billNo.takeIf { it.isNotBlank() }?.let { "bill $it" } ?: "").filter { it.isNotBlank() }.joinToString("  ·  ")
         val t = text(line + (if (p.voided) "   " + getString(R.string.voided_because, p.voidReason) else ""), Type.Role.BODY, if (p.voided) R.color.ink_faint else R.color.ink).apply {
             setPadding(0, dp(8), 0, dp(8))
             setBackgroundResource(R.drawable.row_bg_plain)
@@ -200,7 +205,7 @@ class StockActivity : ParchiActivity() {
         }
         if (!p.voided) t.setOnClickListener {
             Dialogs.askReason(this, getString(R.string.void_purchase_title, item?.name ?: ""), getString(R.string.void_bill)) { why ->
-                Stock.voidPurchase(this, p.id, why)
+                Suppliers.voidPurchase(this, p.id, why)
                 render()
             }
         }
@@ -359,49 +364,113 @@ class StockActivity : ParchiActivity() {
 
     // ── purchases ───────────────────────────────────────────────────────
 
-    /** What came in: the stock item (a new name makes one), how much, what it cost, from whom. */
+    /**
+     * What came in: the material (a new name makes one), loose or in its packs, what it
+     * cost, the supplier and their bill number, and whether it was paid now or is owed:
+     * the cost goes on the supplier's account ([Suppliers]), a payment now comes off it.
+     */
     private fun addPurchase(preset: Stock.Item?) {
         val items = Stock.items(this)
+        var item: Stock.Item? = preset
+        var unit = preset?.unit ?: "pcs"
+        var pack: Stock.Pack? = null
+        var paidBy: String? = null
+        fun label(t: String) = text(t, Type.Role.LABEL, R.color.ink_soft).apply { setPadding(0, dp(10), 0, 0) }
         val name = AutoCompleteTextView(this).apply {
-            hint = getString(R.string.hint_stock_item)
             threshold = 1
             setAdapter(ArrayAdapter(this@StockActivity, android.R.layout.simple_dropdown_item_1line, items.map { it.name }))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             preset?.let { setText(it.name) }
         }
-        var unit = preset?.unit ?: "pcs"
         val unitBtn = Button(this).apply { isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary) }
-        fun showUnit() { unitBtn.text = getString(R.string.stock_unit, unit) }
-        showUnit()
-        unitBtn.setOnClickListener {
-            AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, i -> unit = Stock.UNITS[i]; showUnit() }.show()
+        val qtyLabel = label("")
+        val qty = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val total = text("", Type.Role.META, R.color.ink_soft)
+        fun showUnit() {
+            unitBtn.text = pack?.let { getString(R.string.purchase_pack_btn, it.name, Stock.qty(it.qty), unit) } ?: getString(R.string.purchase_loose_btn, unit)
+            qtyLabel.text = pack?.let { getString(R.string.label_purchase_packs, it.name) } ?: getString(R.string.label_purchase_qty, unit)
+            val n = qty.text.toString().trim().toDoubleOrNull()
+            total.text = if (pack != null && n != null) getString(R.string.purchase_makes, Stock.qty(n * pack!!.qty), unit) else ""
         }
-        name.setOnItemClickListener { _, _, _, _ -> items.firstOrNull { it.name == name.text.toString() }?.let { unit = it.unit; showUnit() } }
-        val qty = EditText(this).apply { hint = getString(R.string.hint_purchase_qty); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
-        val cost = EditText(this).apply { hint = getString(R.string.hint_purchase_cost); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        unitBtn.setOnClickListener {
+            val i = item
+            // A known material: loose in its unit, or one of its packs. A new one: pick its unit.
+            if (i != null) {
+                val choices = listOf<Stock.Pack?>(null) + i.packs
+                AlertDialog.Builder(this).setItems(choices.map { it?.let { p -> "${p.name} (${Stock.qty(p.qty)} ${i.unit})" } ?: getString(R.string.purchase_loose, i.unit) }.toTypedArray()) { _, k -> pack = choices[k]; showUnit() }.show()
+            } else AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, k -> unit = Stock.UNITS[k]; showUnit() }.show()
+        }
+        fun pickItem() {
+            item = items.firstOrNull { it.name.equals(name.text.toString().trim(), ignoreCase = true) }
+            item?.let { unit = it.unit }
+            pack = item?.packs?.firstOrNull()
+            showUnit()
+        }
+        name.setOnItemClickListener { _, _, _, _ -> pickItem() }
+        name.setOnFocusChangeListener { _, has -> if (!has) pickItem() }
+        qty.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, c: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) = showUnit()
+        })
+        if (preset != null) pack = preset.packs.firstOrNull()
+        showUnit()
+        val cost = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
         val supplier = AutoCompleteTextView(this).apply {
-            hint = getString(R.string.hint_supplier); threshold = 1
-            setAdapter(ArrayAdapter(this@StockActivity, android.R.layout.simple_dropdown_item_1line, Stock.suppliers(this@StockActivity)))
+            threshold = 1
+            setAdapter(ArrayAdapter(this@StockActivity, android.R.layout.simple_dropdown_item_1line, (Suppliers.all(this@StockActivity).map { it.name } + Stock.suppliers(this@StockActivity)).distinct()))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         }
-        val note = EditText(this).apply { hint = getString(R.string.hint_note_optional) }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
-        listOf<View>(name, unitBtn, qty, cost, supplier, note).forEach { box.addView(it) }
+        val billNo = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
+        val pay = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun showPay() {
+            pay.removeAllViews()
+            (listOf<String?>(null) + Suppliers.MODES).forEachIndexed { k, m -> pay.addView(Button(this).apply {
+                val on = m == paidBy
+                text = (if (on) "✓ " else "") + (m?.let { Suppliers.modeName(it).replaceFirstChar { c -> c.uppercase() } } ?: getString(R.string.purchase_on_credit))
+                isAllCaps = false; Type.size(this, Type.Role.LABEL); minHeight = 0; minimumHeight = 0; setPadding(dp(4), 0, dp(4), 0)
+                setBackgroundResource(if (on) R.drawable.btn_primary else R.drawable.btn_secondary); setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
+                setOnClickListener { paidBy = m; showPay() }
+            }, LinearLayout.LayoutParams(0, dp(40), if (m == null) 1.4f else 1f).apply { if (k > 0) marginStart = dp(4) }) }
+        }
+        showPay()
+        val note = EditText(this)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(label(getString(R.string.label_purchase_material))); addView(name); addView(unitBtn)
+            addView(qtyLabel); addView(qty); addView(total)
+            addView(label(getString(R.string.hint_purchase_cost))); addView(cost)
+            addView(label(getString(R.string.label_purchase_supplier))); addView(supplier)
+            addView(label(getString(R.string.label_purchase_bill))); addView(billNo)
+            addView(label(getString(R.string.label_purchase_paid))); addView(pay)
+            addView(label(getString(R.string.hint_note_optional))); addView(note)
+        }
         val d = AlertDialog.Builder(this).setTitle(getString(R.string.purchase_title, dayLabel.text)).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null).create()
         d.show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val n = name.text.toString().trim()
-            val q = qty.text.toString().trim().toDoubleOrNull()
+            val count = qty.text.toString().trim().toDoubleOrNull()
             val rupees = cost.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull()
+            val sup = supplier.text.toString().trim()
             when {
-                n.isEmpty() -> name.error = getString(R.string.hint_stock_item)
-                q == null || q <= 0 -> qty.error = getString(R.string.hint_purchase_qty)
+                n.isEmpty() -> name.error = getString(R.string.label_purchase_material)
+                count == null || count <= 0 -> qty.error = qtyLabel.text
                 rupees == null || rupees < 0 -> cost.error = getString(R.string.hint_purchase_cost)
+                paidBy == null && sup.isEmpty() && rupees > 0 -> supplier.error = getString(R.string.purchase_credit_needs_supplier)
                 else -> {
-                    val item = Stock.ensureItem(this, n, unit)
-                    Stock.addPurchase(this, dayKey, item.id, q, rupees, supplier.text.toString(), note.text.toString())
-                    Toast.makeText(this, getString(R.string.purchase_saved, Stock.qty(q), item.unit, item.name), Toast.LENGTH_SHORT).show()
+                    val mat = Stock.ensureItem(this, n, unit)
+                    val p = pack?.takeIf { mat.packs.contains(it) }
+                    val q = Stock.round3(count * (p?.qty ?: 1.0))
+                    val account = Suppliers.ensure(this, sup)
+                    Store.tx(this) {
+                        val buy = Stock.addPurchase(this, dayKey, mat.id, q, rupees, sup, note.text.toString(), account?.id, billNo.text.toString(),
+                            p?.let { x -> "${Stock.qty(count)} × ${x.name}" } ?: "")
+                        // Paid on the spot: the payment goes on the supplier's account with it, and cash leaves the till.
+                        if (account != null && paidBy != null && rupees > 0) Suppliers.pay(this, account.id, dayKey, rupees, paidBy!!, billNo.text.toString().let { b -> if (b.isBlank()) "" else "bill $b" }, buy.id)
+                    }
+                    Toast.makeText(this, getString(R.string.purchase_saved, Stock.qty(q), mat.unit, mat.name) +
+                        if (account != null && rupees > 0) "  ·  " + (if (paidBy == null) getString(R.string.purchase_owed_to, account.name) else getString(R.string.purchase_paid_to, account.name)) else "", Toast.LENGTH_LONG).show()
                     d.dismiss()
                     render()
                 }
@@ -409,95 +478,11 @@ class StockActivity : ParchiActivity() {
         }
     }
 
-    // ── stock items ─────────────────────────────────────────────────────
+    // ── materials ───────────────────────────────────────────────────────
 
-    private fun manageItems() {
-        val items = Stock.items(this, includeOff = true)
-        val labels = items.map { (if (it.active) "" else "(off) ") + "${it.name} · ${it.unit}" + if (it.uses.isNotEmpty()) " · " + resources.getQuantityString(R.plurals.n_uses, it.uses.size, it.uses.size) else "" } +
-            listOf("+ " + getString(R.string.stock_new_item))
-        AlertDialog.Builder(this).setTitle(R.string.btn_stock_items).setItems(labels.toTypedArray()) { _, i ->
-            editItem(items.getOrNull(i))
-        }.show()
-    }
+    private fun manageItems() = startActivity(Intent(this, MaterialsActivity::class.java))
 
-    /**
-     * A stock item: its name and unit, and the menu items that use it with how much a
-     * sale takes ("Veg Momos · Full · 8"), which is what "sold" counts.
-     */
-    private fun editItem(item: Stock.Item?) {
-        val uses = ArrayList(item?.uses ?: emptyList())
-        var unit = item?.unit ?: "pcs"
-        var active = item?.active ?: true
-        var kind = item?.kind ?: Stock.RAW
-        val kindBtn = Button(this).apply { isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary) }
-        val reorder = EditText(this).apply {
-            hint = getString(R.string.hint_reorder); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            item?.reorder?.takeIf { it > 0 }?.let { setText(Stock.qty(it)) }
-        }
-        val name = EditText(this).apply { hint = getString(R.string.hint_stock_item); setText(item?.name ?: ""); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
-        val unitBtn = Button(this).apply { isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary) }
-        val useList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun showAll() {
-            unitBtn.text = getString(R.string.stock_unit, unit)
-            kindBtn.text = getString(if (kind == Stock.SEMI) R.string.stock_kind_semi else R.string.stock_kind_raw)
-            useList.removeAllViews()
-            useList.addView(text(getString(R.string.stock_uses_heading), Type.Role.LABEL, R.color.ink_soft).apply { setPadding(0, dp(12), 0, dp(2)) })
-            if (uses.isEmpty()) useList.addView(text(getString(R.string.stock_uses_none), Type.Role.META, R.color.ink_faint))
-            uses.forEachIndexed { i, u ->
-                useList.addView(text("${u.label}  →  ${Stock.qty(u.qty)} $unit   ✕", Type.Role.BODY, R.color.ink).apply {
-                    setPadding(0, dp(6), 0, dp(6))
-                    setBackgroundResource(R.drawable.row_bg_plain)
-                    setOnClickListener { uses.removeAt(i); showAll() }
-                })
-            }
-        }
-        unitBtn.setOnClickListener { AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, i -> unit = Stock.UNITS[i]; showAll() }.show() }
-        kindBtn.setOnClickListener { kind = if (kind == Stock.SEMI) Stock.RAW else Stock.SEMI; showAll() }
-        val addUse = Button(this).apply {
-            text = getString(R.string.stock_add_use); isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary)
-            setOnClickListener { pickUse(unit) { uses.add(it); showAll() } }
-        }
-        showAll()
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
-        listOf<View>(name, unitBtn, kindBtn, reorder, useList, addUse).forEach { box.addView(it) }
-        val b = AlertDialog.Builder(this).setTitle(if (item == null) getString(R.string.stock_new_item) else item.name)
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null)
-        if (item != null) b.setNeutralButton(if (active) R.string.stock_item_off else R.string.stock_item_on) { _, _ ->
-            active = !active
-            Stock.saveItem(this, item.id, item.name, item.unit, item.uses, active)
-            render()
-        }
-        val d = b.create()
-        d.show()
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val n = name.text.toString().trim()
-            if (n.isEmpty()) { name.error = getString(R.string.hint_stock_item); return@setOnClickListener }
-            if (Stock.items(this, includeOff = true).any { it.id != item?.id && it.name.equals(n, ignoreCase = true) }) { name.error = getString(R.string.stock_name_taken); return@setOnClickListener }
-            Stock.saveItem(this, item?.id, n, unit, uses, active, kind, reorder.text.toString().trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0)
-            d.dismiss()
-            render()
-        }
-    }
-
-    /** A menu item, which of its sizes (or any), and how much of the stock item one sale takes. */
-    private fun pickUse(unit: String, done: (Stock.Use) -> Unit) {
-        val menu = Menu.all(this).sortedBy { it.name.lowercase(Locale.ROOT) }
-        if (menu.isEmpty()) return
-        AlertDialog.Builder(this).setTitle(R.string.stock_pick_menu_item).setItems(menu.map { it.name }.toTypedArray()) { _, i ->
-            val m = menu[i]
-            val sizes = listOf<String?>(null) + m.variants.map { it.label }
-            fun askQty(variant: String?) {
-                val f = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; setText("1"); selectAll() }
-                val label = m.name + (variant?.let { " ($it)" } ?: "")
-                AlertDialog.Builder(this).setTitle(getString(R.string.stock_use_qty, label, unit)).setView(pad(f))
-                    .setPositiveButton(R.string.btn_ok) { _, _ -> f.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.let { done(Stock.Use(m.id, variant, it, label)) } }
-                    .setNegativeButton(android.R.string.cancel, null).show()
-            }
-            if (m.variants.isEmpty()) askQty(null)
-            else AlertDialog.Builder(this).setTitle(m.name).setItems(sizes.map { it ?: getString(R.string.stock_any_size) }.toTypedArray()) { _, k -> askQty(sizes[k]) }.show()
-        }.show()
-    }
+    private fun editItem(item: Stock.Item) = startActivity(Intent(this, MaterialsActivity::class.java).putExtra(MaterialsActivity.EXTRA_ID, item.id))
 
     // ── export ──────────────────────────────────────────────────────────
 

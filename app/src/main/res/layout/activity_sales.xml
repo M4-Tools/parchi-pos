@@ -115,6 +115,16 @@
         </LinearLayout>
 
         <!-- ── Expenses (plan §16): what went out today; cash ones leave the drawer. ── -->
+        <!-- ── The till: opening cash, closing count, and the difference (SalesActivity.renderTill). ── -->
+        <LinearLayout
+            android:id="@+id/tillCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/card"
+            android:orientation="vertical"
+            android:padding="@dimen/card_padding" />
+
         <LinearLayout
             android:id="@+id/expensesCard"
             android:layout_width="match_parent"

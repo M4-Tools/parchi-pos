@@ -47,13 +47,26 @@ object Stock {
         val kind: String = RAW,
         /** Low-stock mark: at or under this, the item is flagged to reorder (or make); 0 for none. */
         val reorder: Double = 0.0,
+        /** Dairy, Dry goods, Packaging…: for the material list and reports. */
+        val category: String = "",
+        /** The sizes it is bought in ("1 ltr pouch" = 1 ltr, "Crate of 24" = 24 pcs), in the item's own unit. */
+        val packs: List<Pack> = emptyList(),
     )
+
+    /** One way a material comes: a name and how much of the item's unit it holds. */
+    data class Pack(val name: String, val qty: Double)
 
     data class Purchase(
         val id: String, val day: String, val time: Long, val stockId: String, val qty: Double,
-        /** Rupees paid for the whole quantity. */
+        /** Rupees for the whole quantity: what is owed to the supplier for it. */
         val cost: Double,
         val supplier: String, val note: String, val voided: Boolean, val voidReason: String, val origin: String,
+        /** The supplier's account it goes on ([Suppliers]); null for a purchase from no one in particular. */
+        val supplierId: String? = null,
+        /** The supplier's bill or challan number. */
+        val billNo: String = "",
+        /** "3 × 1 ltr pouch", when it was entered in packs. */
+        val packText: String = "",
     ) {
         val unitCost: Double? get() = if (qty > 0 && cost > 0) cost / qty else null
     }
@@ -223,10 +236,11 @@ object Stock {
         Store.saveRecord(c, Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = false))
     }
 
-    fun saveItem(c: Context, id: String?, name: String, unit: String, uses: List<Use>, active: Boolean = true, kind: String? = null, reorder: Double? = null): Item {
+    fun saveItem(c: Context, id: String?, name: String, unit: String, uses: List<Use>, active: Boolean = true, kind: String? = null, reorder: Double? = null,
+                 category: String? = null, packs: List<Pack>? = null): Item {
         val prev = id?.let { Store.record(c, ITEM, it) }?.let(::itemFrom)
         val item = Item(id ?: newId("stk_"), name.trim().take(60), unit, uses, active, prev?.sort ?: (items(c, includeOff = true).maxOfOrNull { it.sort } ?: 0.0) + 1,
-            kind ?: prev?.kind ?: RAW, reorder ?: prev?.reorder ?: 0.0)
+            kind ?: prev?.kind ?: RAW, reorder ?: prev?.reorder ?: 0.0, (category ?: prev?.category ?: "").trim().take(40), packs ?: prev?.packs ?: emptyList())
         save(c, ITEM, item.id, itemJson(item))
         return item
     }
@@ -236,9 +250,11 @@ object Stock {
         items(c, includeOff = true).firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.let { if (!it.active) saveItem(c, it.id, it.name, it.unit, it.uses, true) else it }
             ?: saveItem(c, null, name, unit, emptyList())
 
-    fun addPurchase(c: Context, day: String, stockId: String, qty: Double, cost: Double, supplier: String, note: String): Purchase {
+    fun addPurchase(c: Context, day: String, stockId: String, qty: Double, cost: Double, supplier: String, note: String,
+                    supplierId: String? = null, billNo: String = "", packText: String = ""): Purchase {
         val now = Cloud.now(c)
-        val p = Purchase(newId("pur_"), day, now, stockId, qty, cost, supplier.trim().take(60), note.trim().take(200), false, "", Cloud.me(c)?.name ?: "")
+        val p = Purchase(newId("pur_"), day, now, stockId, qty, cost, supplier.trim().take(60), note.trim().take(200), false, "", Cloud.me(c)?.name ?: "",
+            supplierId, billNo.trim().take(40), packText)
         save(c, PURCHASE, p.id, purchaseJson(p))
         return p
     }
@@ -262,6 +278,7 @@ object Stock {
     // ── records ⇄ objects ───────────────────────────────────────────────
 
     private fun itemJson(i: Item) = JSONObject().put("name", i.name).put("unit", i.unit).put("active", i.active).put("sort", i.sort).put("kind", i.kind).put("reorder", i.reorder)
+        .put("category", i.category).put("packs", JSONArray().apply { i.packs.forEach { put(JSONObject().put("name", it.name).put("qty", it.qty)) } })
         .put("uses", JSONArray().apply { i.uses.forEach { u -> put(JSONObject().put("itemId", u.itemId).put("variant", u.variant ?: JSONObject.NULL).put("qty", u.qty).put("label", u.label)) } })
 
     private fun itemFrom(r: Store.Rec): Item? {
@@ -273,17 +290,20 @@ object Stock {
             Use(u.optString("itemId"), u.optStringOrNull("variant"), u.optDouble("qty", 0.0).takeIf { !it.isNaN() } ?: 0.0, u.optString("label"))
         }
         return Item(r.id, d.optString("name"), d.optString("unit", "pcs"), uses, d.optBoolean("active", true), d.optDouble("sort", 0.0),
-            d.optString("kind", RAW).ifEmpty { RAW }, d.optDouble("reorder", 0.0).takeIf { !it.isNaN() } ?: 0.0)
+            d.optString("kind", RAW).ifEmpty { RAW }, d.optDouble("reorder", 0.0).takeIf { !it.isNaN() } ?: 0.0, d.optString("category"),
+            (d.optJSONArray("packs") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { k -> a.optJSONObject(k)?.let { Pack(it.optString("name"), it.optDouble("qty", 0.0)) }?.takeIf { it.qty > 0 } } })
     }
 
     private fun purchaseJson(p: Purchase) = JSONObject().put("day", p.day).put("time", p.time).put("stockId", p.stockId).put("qty", p.qty)
         .put("cost", Protocol.paise(p.cost)).put("supplier", p.supplier).put("note", p.note).put("voided", p.voided).put("voidReason", p.voidReason).put("origin", p.origin)
+        .put("supplierId", p.supplierId ?: JSONObject.NULL).put("billNo", p.billNo).put("packText", p.packText)
 
     private fun purchaseFrom(r: Store.Rec): Purchase? {
         if (r.deleted) return null
         val d = r.data
         return Purchase(r.id, d.optString("day"), d.optLong("time"), d.optString("stockId"), d.optDouble("qty", 0.0), Protocol.rupees(d.optLong("cost")),
-            d.optString("supplier"), d.optString("note"), d.optBoolean("voided"), d.optString("voidReason"), d.optString("origin"))
+            d.optString("supplier"), d.optString("note"), d.optBoolean("voided"), d.optString("voidReason"), d.optString("origin"),
+            d.optStringOrNull("supplierId"), d.optString("billNo"), d.optString("packText"))
     }
 
     private fun countFrom(r: Store.Rec): Count? {

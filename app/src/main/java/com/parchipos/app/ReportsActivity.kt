@@ -152,7 +152,9 @@ class ReportsActivity : ParchiActivity() {
         download(R.string.rep_dl_purchases, R.string.rep_dl_purchases_hint, "purchases-$stamp.csv") { Reports.purchasesCsv(this, f, t) }
         download(R.string.rep_dl_production, R.string.rep_dl_production_hint, "production-$stamp.csv") { Reports.productionCsv(this, f, t) }
         download(R.string.rep_dl_wastage, R.string.rep_dl_wastage_hint, "wastage-$stamp.csv") { Reports.wastageCsv(this, f, t) }
+        download(R.string.rep_dl_suppliers, R.string.rep_dl_suppliers_hint, "supplier-balances.csv") { Suppliers.balancesCsv(this) }
         body.addView(heading(getString(R.string.rep_downloads_other)))
+        download(R.string.rep_dl_till, R.string.rep_dl_till_hint, "till-$stamp.csv") { Till.toCsv(this, f, t) }
         download(R.string.rep_dl_kot, R.string.rep_dl_kot_hint, "kot-times-$stamp.csv") { Kds.toCsv(this, f, t) }
         download(R.string.rep_dl_expenses, R.string.rep_dl_expenses_hint, "expenses-$stamp.csv") { expensesCsv(f, t) }
         download(R.string.rep_dl_customers, R.string.rep_dl_customers_hint, "customers.csv") { Contacts.toCsv(Contacts.all(this)) }

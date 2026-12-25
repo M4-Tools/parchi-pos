@@ -20,7 +20,7 @@ class MenuActivity : ParchiActivity() {
     private lateinit var itemList: LinearLayout
     private lateinit var noItems: TextView
     /** The item editor and the per-platform price list (MenuEditor). */
-    private val editor by lazy { MenuEditor(this, ::asManager, ::render, ::confirmDelete) }
+    private val editor by lazy { MenuEditor(this, ::asManager, ::render, ::confirmDelete, ::asOwner) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +61,11 @@ class MenuActivity : ParchiActivity() {
     /** Runs [action] as the unlocked owner or manager, asking for a PIN if the unlock has run out. */
     private fun asManager(action: () -> Unit) {
         if (connected) Manager.unlock(this) { action(); render() } else action()
+    }
+
+    /** Prices are the owner's: their PIN (a manager's where no owner has one), on a connected device. */
+    private fun asOwner(action: () -> Unit) {
+        if (connected) Manager.unlock(this, Manager.priceRoles(this)) { action(); render() } else action()
     }
 
     private fun render() {

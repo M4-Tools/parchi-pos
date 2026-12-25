@@ -795,7 +795,7 @@
     <string name="btn_count_opening">Count opening (start of day)</string>
     <string name="btn_count_closing">Count closing (end of day)</string>
     <string name="btn_purchase">+ Purchase entry</string>
-    <string name="btn_stock_items">Stock items</string>
+    <string name="btn_stock_items">Materials</string>
     <string name="btn_export_stock">Export this day (CSV)</string>
     <string name="stock_empty">No stock items yet. Add them under Stock items, or enter a purchase: a new name becomes a stock item. Link each one to the menu items that use it, so the day\'s sales come off it.</string>
     <string name="stock_not_counted">Closing not counted yet for %1$d items.</string>
@@ -1000,4 +1000,103 @@
     <string name="label_produced">Good output (%1$s)</string>
     <string name="label_spoiled">Spoiled while making (%1$s)</string>
     <string name="label_spoiled_reason">Why it spoiled</string>
+
+    <!-- Material master -->
+    <string name="title_materials">Materials</string>
+    <string name="material_new">New material</string>
+    <string name="hint_search_materials">Search material or category</string>
+    <string name="filter_all">All</string>
+    <string name="filter_raw">Bought</string>
+    <string name="filter_semi">Made here</string>
+    <string name="filter_low">Low</string>
+    <string name="filter_off">Off</string>
+    <string name="material_no_category">No category</string>
+    <string name="material_raw_short">bought in</string>
+    <string name="material_reorder_at">reorder at %1$s %2$s</string>
+    <string name="material_last_price">last price %1$s / %2$s</string>
+    <string name="material_packs">Packs: %1$s</string>
+    <string name="material_used_in">Used in: %1$s</string>
+    <string name="material_no_packs">No packs: bought loose in its unit.</string>
+    <string name="material_add_pack">+ Pack size</string>
+    <string name="label_pack_name">Pack name (1 ltr pouch, Crate of 24…)</string>
+    <string name="hint_pack_name">1 ltr pouch</string>
+    <string name="hint_pack_qty">It holds how much (%1$s)</string>
+    <string name="label_material_name">Name</string>
+    <string name="label_material_category">Category</string>
+    <string name="label_material_unit">Counted in</string>
+    <string name="label_material_kind">Bought in or made here</string>
+    <string name="label_material_packs">Packs it comes in</string>
+    <string name="material_unit_locked">Kept in %1$s already: its counts and purchases are in it</string>
+
+    <!-- Purchase entry -->
+    <string name="label_purchase_material">Material</string>
+    <string name="purchase_loose_btn">Loose, in %1$s · tap for a pack</string>
+    <string name="purchase_pack_btn">%1$s (%2$s %3$s) · tap to change</string>
+    <string name="purchase_loose">Loose, in %1$s</string>
+    <string name="label_purchase_qty">Quantity (%1$s)</string>
+    <string name="label_purchase_packs">How many × %1$s</string>
+    <string name="purchase_makes">= %1$s %2$s into stock</string>
+    <string name="label_purchase_supplier">Supplier</string>
+    <string name="label_purchase_bill">Supplier\'s bill / challan no. (optional)</string>
+    <string name="label_purchase_paid">Paid</string>
+    <string name="purchase_on_credit">Owed</string>
+    <string name="purchase_credit_needs_supplier">Name the supplier it is owed to</string>
+    <string name="purchase_owed_to">owed to %1$s</string>
+    <string name="purchase_paid_to">paid to %1$s</string>
+
+    <!-- Supplier ledger -->
+    <string name="btn_suppliers">Suppliers (ledger)</string>
+    <string name="title_suppliers">Suppliers</string>
+    <string name="supplier_new">New supplier</string>
+    <string name="suppliers_none">No suppliers yet. A purchase entry with a supplier\'s name adds them, or tap + New supplier.</string>
+    <string name="suppliers_total">%1$s owed to %2$d suppliers</string>
+    <string name="supplier_owed">owed %1$s</string>
+    <string name="supplier_advance">paid ahead %1$s</string>
+    <string name="supplier_settled">settled</string>
+    <string name="supplier_no_entries">No purchases or payments yet.</string>
+    <string name="btn_supplier_pay">Record payment</string>
+    <string name="btn_export_statement">Export</string>
+    <string name="supplier_edit">Edit</string>
+    <string name="supplier_pay_title">Paid to %1$s</string>
+    <string name="label_amount_paid">Amount paid ₹</string>
+    <string name="label_paid_by">Paid by (cash comes out of the till)</string>
+    <string name="supplier_paid">%1$s paid to %2$s</string>
+    <string name="void_supplier_payment">Void this payment of %1$s?</string>
+    <string name="supplier_payment_voided">Payment voided: it is owed again</string>
+    <string name="label_supplier_name">Supplier name</string>
+    <string name="label_supplier_gstin">GSTIN (optional)</string>
+    <string name="label_supplier_opening">Owed before (opening balance ₹, optional)</string>
+    <string name="supplier_off">Switch off</string>
+    <string name="supplier_name_taken">There is a supplier with this name</string>
+    <string name="btn_export_supplier_balances">Export balances (CSV)</string>
+
+    <!-- Till -->
+    <string name="section_cash_till">TILL (CASH DRAWER)</string>
+    <string name="till_not_open">not opened</string>
+    <string name="till_open_since">open since %1$s</string>
+    <string name="till_closed_at">closed at %1$s</string>
+    <string name="till_opening">Opening cash</string>
+    <string name="till_cash_sales">Cash sales (every phone)</string>
+    <string name="till_dues">Dues collected in cash</string>
+    <string name="till_expenses">Cash expenses</string>
+    <string name="till_suppliers">Paid to suppliers in cash</string>
+    <string name="till_expected">Should be in the drawer</string>
+    <string name="till_counted">Counted %1$s</string>
+    <string name="till_matches">✓ matches</string>
+    <string name="till_short">⚠ short %1$s</string>
+    <string name="till_over">⚠ over %1$s</string>
+    <string name="till_opened_by">opened by %1$s</string>
+    <string name="till_closed_by">closed by %1$s</string>
+    <string name="btn_open_till">Open till</string>
+    <string name="btn_close_till">Close till</string>
+    <string name="btn_reopen_till">Reopen till</string>
+    <string name="till_open_help">Cash in the drawer as the day starts (₹). Last night\'s count is filled in.</string>
+    <string name="till_close_help">Count the cash in the drawer and enter it (₹). The difference shows after.</string>
+    <string name="till_closed_ok">Till closed: the cash matches</string>
+    <string name="till_closed_short">Till closed: %1$s short</string>
+    <string name="till_closed_over">Till closed: %1$s over</string>
+    <string name="rep_dl_till">Till (opening and closing)</string>
+    <string name="rep_dl_till_hint">Each day: opening cash, cash in and out, expected, counted, difference</string>
+    <string name="rep_dl_suppliers">Supplier balances</string>
+    <string name="rep_dl_suppliers_hint">What is owed to each supplier</string>
 </resources>

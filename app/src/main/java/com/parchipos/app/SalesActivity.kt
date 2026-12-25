@@ -162,6 +162,7 @@ class SalesActivity : ParchiActivity() {
         val cashInHand = cash + collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
         renderExpenses(expenses, spent)
         renderWastage(Wastage.forDay(this, dayKey))
+        renderTill(dayKey)
         renderPayTiles(listOf(
             getString(R.string.pay_cash) to cash, getString(R.string.pay_upi) to upi,
         ) + (if (credit > 0) listOf(getString(R.string.pay_credit) to credit) else emptyList())
@@ -542,6 +543,114 @@ class SalesActivity : ParchiActivity() {
         maxLines = 2
         setTextColor(getColor(colour))
         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    // ── Till ──────────────────────────────────────────────────────────
+
+    /**
+     * The outlet's till for the day ([Till]): open it with the cash in the drawer, close
+     * it with the cash counted; expected and the difference show once it is closed.
+     */
+    private fun renderTill(dayKey: String) {
+        val card = findViewById<LinearLayout>(R.id.tillCard)
+        card.removeAllViews()
+        val s = Till.get(this, dayKey)
+        val k = Till.cash(this, dayKey)
+        val rs = { n: Double -> MainActivity.rs(Math.round(n * 100) / 100.0) }
+        val hm = SimpleDateFormat("HH:mm", Locale.US)
+        card.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@SalesActivity, null, 0, R.style.SectionLabel).apply { text = getString(R.string.section_cash_till) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(text(when { s == null -> getString(R.string.till_not_open); s.closed -> getString(R.string.till_closed_at, hm.format(Date(s.closedAt!!))); else -> getString(R.string.till_open_since, hm.format(Date(s.openedAt))) },
+                13f).apply { setTextColor(getColor(if (s == null) R.color.warn else if (s.closed) R.color.ok else R.color.accent)) })
+        })
+        if (s != null) {
+            val expected = s.expectedAtClose ?: k.expected(s.opening)
+            val rows = listOf(
+                getString(R.string.till_opening) to rs(s.opening),
+                getString(R.string.till_cash_sales) to "+" + rs(k.sales),
+                getString(R.string.till_dues) to "+" + rs(k.collected),
+                getString(R.string.till_expenses) to "−" + rs(k.expenses),
+                getString(R.string.till_suppliers) to "−" + rs(k.suppliers),
+                getString(R.string.till_expected) to rs(expected),
+            )
+            for ((l, v) in rows) card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, dp(3))
+                addView(text(l, 14f).apply { setTextColor(getColor(R.color.ink_soft)) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(text(v, 14f).apply { setTextColor(getColor(R.color.ink)) })
+            })
+            if (s.closed) {
+                val diff = s.difference ?: 0.0
+                card.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(8), dp(8), dp(8))
+                    if (Math.abs(diff) >= 0.5) setBackgroundResource(if (diff < 0) R.drawable.tile_danger else R.drawable.tile_settle)
+                    addView(text(getString(R.string.till_counted, rs(s.counted ?: 0.0)), 15f).apply { setTextColor(getColor(R.color.ink)); setTypeface(typeface, android.graphics.Typeface.BOLD) },
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(text(when { Math.abs(diff) < 0.5 -> getString(R.string.till_matches); diff < 0 -> getString(R.string.till_short, rs(-diff)); else -> getString(R.string.till_over, rs(diff)) }, 15f).apply {
+                        setTextColor(getColor(when { Math.abs(diff) < 0.5 -> R.color.ok; diff < 0 -> R.color.danger; else -> R.color.warn })); setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    })
+                })
+                card.addView(text(listOfNotNull(s.openedBy.ifBlank { null }?.let { getString(R.string.till_opened_by, it) }, s.closedBy.ifBlank { null }?.let { getString(R.string.till_closed_by, it) },
+                    s.note.ifBlank { null }).joinToString("  ·  "), 12f).apply { setTextColor(getColor(R.color.ink_faint)) })
+            }
+        }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        fun act(label: String, go: () -> Unit) = actions.addView(Button(this).apply {
+            text = label; isAllCaps = false; textSize = 16f; setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { go() }
+        },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (actions.childCount > 0) marginStart = dp(8) })
+        when {
+            s == null -> act(getString(R.string.btn_open_till)) { openTill(dayKey) }
+            !s.closed -> act(getString(R.string.btn_close_till)) { closeTill(dayKey, k.expected(s.opening)) }
+            // Reopening a counted till changes the day's cash figures: an owner's or manager's PIN where the outlet has them.
+            else -> act(getString(R.string.btn_reopen_till)) {
+                if (Manager.available(this)) Manager.unlock(this, Manager.MANAGERS) { Till.reopen(this, dayKey); load() }
+                else { Till.reopen(this, dayKey); load() }
+            }
+        }
+        card.addView(actions)
+    }
+
+    private fun tillWho(go: (String) -> Unit) {
+        val me = Cloud.me(this)
+        if (Manager.available(this)) Manager.current(this)?.let { go(it.staff.name); return }
+        go(me?.name ?: getString(R.string.this_phone))
+    }
+
+    private fun openTill(dayKey: String) {
+        val amount = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            Till.suggestedOpening(this@SalesActivity, dayKey)?.let { setText(Sales.money(it).removeSuffix(".00")); selectAll() }
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(text(getString(R.string.till_open_help), 13f).apply { setTextColor(getColor(R.color.ink_soft)) }); addView(amount) }
+        AlertDialog.Builder(this).setTitle(R.string.btn_open_till).setView(box)
+            .setPositiveButton(R.string.btn_open_till) { _, _ ->
+                val a = amount.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull() ?: return@setPositiveButton
+                tillWho { who -> Till.open(this, dayKey, a, who); load() }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** The count first, then the figures: the person counting doesn't see what is expected beforehand. */
+    private fun closeTill(dayKey: String, expected: Double) {
+        val amount = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val note = EditText(this).apply { hint = getString(R.string.hint_note_optional) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(text(getString(R.string.till_close_help), 13f).apply { setTextColor(getColor(R.color.ink_soft)) }); addView(amount); addView(note) }
+        val d = AlertDialog.Builder(this).setTitle(R.string.btn_close_till).setView(box)
+            .setPositiveButton(R.string.btn_close_till, null).setNegativeButton(android.R.string.cancel, null).create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val a = amount.text.toString().trim().toDoubleOrNull()
+            if (a == null || a < 0) { amount.error = getString(R.string.till_close_help); return@setOnClickListener }
+            d.dismiss()
+            tillWho { who ->
+                val s = Till.close(this, dayKey, a, who, note.text.toString())
+                val diff = s.difference ?: 0.0
+                toast(when { Math.abs(diff) < 0.5 -> getString(R.string.till_closed_ok); diff < 0 -> getString(R.string.till_closed_short, MainActivity.rs(-diff)); else -> getString(R.string.till_closed_over, MainActivity.rs(diff)) })
+                load()
+            }
+        }
     }
 
     // ── Expenses ──────────────────────────────────────────────────────

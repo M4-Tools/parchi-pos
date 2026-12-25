@@ -77,6 +77,16 @@
             android:label="@string/title_stock" />
 
         <activity
+            android:name=".MaterialsActivity"
+            android:exported="false"
+            android:label="@string/title_materials" />
+
+        <activity
+            android:name=".SuppliersActivity"
+            android:exported="false"
+            android:label="@string/title_suppliers" />
+
+        <activity
             android:name=".RecipesActivity"
             android:exported="false"
             android:label="@string/title_recipes" />
