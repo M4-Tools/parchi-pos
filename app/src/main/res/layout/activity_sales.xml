@@ -221,6 +221,25 @@
                 android:text="@string/btn_export_wastage" />
         </LinearLayout>
 
+        <!-- ── Stock (opening, purchases, sales, wastage, closing count, variance) and the customer list. ── -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStock"
+                style="@style/PayButton"
+                android:text="@string/btn_stock" />
+
+            <Button
+                android:id="@+id/btnCustomers"
+                style="@style/PayButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_customers" />
+        </LinearLayout>
+
         <!-- Items sold: name, how many, and what they came to (SalesActivity.renderItems). -->
         <LinearLayout
             android:id="@+id/dayItems"

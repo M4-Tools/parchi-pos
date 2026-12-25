@@ -89,4 +89,41 @@
         <item quantity="one">%1$d change hasn\'t uploaded yet and won\'t reach the account.</item>
         <item quantity="other">%1$d changes haven\'t uploaded yet and won\'t reach the account.</item>
     </plurals>
+
+    <plurals name="btn_save_table">
+        <item quantity="one">Save to table · %d item (no KOT)</item>
+        <item quantity="other">Save to table · %d items (no KOT)</item>
+    </plurals>
+    <plurals name="saved_to_table">
+        <item quantity="one">%1$d item saved to %2$s. Print KOT from the order when ready.</item>
+        <item quantity="other">%1$d items saved to %2$s. Print KOT from the order when ready.</item>
+    </plurals>
+    <plurals name="kot_waiting">
+        <item quantity="one">%d item is on the table but its KOT has not printed</item>
+        <item quantity="other">%d items are on the table but their KOT has not printed</item>
+    </plurals>
+    <plurals name="n_customers">
+        <item quantity="one">%d customer</item>
+        <item quantity="other">%d customers</item>
+    </plurals>
+    <plurals name="n_visits">
+        <item quantity="one">%d visit</item>
+        <item quantity="other">%d visits</item>
+    </plurals>
+    <plurals name="stock_summary">
+        <item quantity="one">%1$d item differs from its count. %2$d of %3$d counted.</item>
+        <item quantity="other">%1$d items differ from their count. %2$d of %3$d counted.</item>
+    </plurals>
+    <plurals name="counts_saved">
+        <item quantity="one">%d count saved</item>
+        <item quantity="other">%d counts saved</item>
+    </plurals>
+    <plurals name="n_uses">
+        <item quantity="one">%d menu item</item>
+        <item quantity="other">%d menu items</item>
+    </plurals>
+    <plurals name="tile_kot_waiting">
+        <item quantity="one">%d item without KOT</item>
+        <item quantity="other">%d items without KOT</item>
+    </plurals>
 </resources>

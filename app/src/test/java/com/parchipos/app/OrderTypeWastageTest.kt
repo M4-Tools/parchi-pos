@@ -120,12 +120,12 @@ class OrderTypeWastageTest {
         Sales.record(c, bill(2, 50.0, OrderType.TAKEAWAY))
         val csv = Sales.toCsv(Sales.all(c).sortedBy { it.token }).lines()
         val head = csv[0].split(",")
-        assertEquals(listOf("order_type", "channel", "channel_order_id", "listing_name", "packing", "paid_cash", "paid_upi"), head.dropLast(2).takeLast(7))
+        assertEquals(listOf("order_type", "channel", "channel_order_id", "listing_name", "packing", "paid_cash", "paid_upi"), head.dropLast(3).takeLast(7))
         val zomato = csv[1].split(",")
         // The platform has the money: nothing in cash or UPI.
-        assertEquals(listOf("DELIVERY", "Zomato", "7954", "Chaska Club", "10.00", "", ""), zomato.dropLast(2).takeLast(7))
+        assertEquals(listOf("DELIVERY", "Zomato", "7954", "Chaska Club", "10.00", "", ""), zomato.dropLast(3).takeLast(7))
         // A counter bill leaves the platform ones blank: the dashboard reads any channel as a platform order.
-        assertEquals(listOf("TAKEAWAY", "", "", "", "", "50.00", ""), csv[2].split(",").dropLast(2).takeLast(7))
+        assertEquals(listOf("TAKEAWAY", "", "", "", "", "50.00", ""), csv[2].split(",").dropLast(3).takeLast(7))
 
         // The wastage register: no bill_id, has reason and unit, one row per entry with its id and status.
         val milk = Wastage.add(c, today, "Milk", null, null, material = true, qty = 1.5, unit = "ltr", reason = Wastage.EXPIRED, note = "sour, smelled")

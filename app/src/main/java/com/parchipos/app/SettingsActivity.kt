@@ -52,6 +52,13 @@ class SettingsActivity : ParchiActivity() {
     private lateinit var phone: EditText
     private lateinit var gstin: EditText
     private lateinit var footer: EditText
+    private lateinit var legalName: EditText
+    private lateinit var gstRate: EditText
+    private lateinit var sac: EditText
+    private lateinit var gstState: Button
+    /** The state picked for GST, with its code. */
+    private var state = Prefs.DEF_STATE
+    private var stateCode = Prefs.DEF_STATE_CODE
     private lateinit var logView: TextView
     private lateinit var syncKey: EditText
     private lateinit var serverUrl: EditText
@@ -91,6 +98,23 @@ class SettingsActivity : ParchiActivity() {
         phone = findViewById(R.id.phone)
         gstin = findViewById(R.id.gstin)
         footer = findViewById(R.id.footer)
+        legalName = findViewById(R.id.legalName)
+        gstRate = findViewById(R.id.gstRate)
+        sac = findViewById(R.id.sac)
+        gstState = findViewById(R.id.gstState)
+        gstState.setOnClickListener {
+            val names = Prefs.STATE_CODES.keys.toList()
+            AlertDialog.Builder(this).setTitle(R.string.label_gst_state)
+                .setSingleChoiceItems(names.map { "$it (${Prefs.STATE_CODES[it]})" }.toTypedArray(), names.indexOf(state)) { d, i ->
+                    state = names[i]; stateCode = Prefs.STATE_CODES.getValue(state)
+                    d.dismiss(); renderGst()
+                }.show()
+        }
+        gstin.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = renderGst()
+        })
         logView = findViewById(R.id.logView)
         syncKey = findViewById(R.id.syncKey)
         serverUrl = findViewById(R.id.serverUrl)
@@ -509,6 +533,11 @@ class SettingsActivity : ParchiActivity() {
         phone.setText(shop.phone)
         gstin.setText(shop.gstin)
         footer.setText(shop.footer)
+        legalName.setText(shop.legalName)
+        gstRate.setText(Sales.money(shop.gstRate).removeSuffix(".00"))
+        sac.setText(shop.sac)
+        state = shop.state; stateCode = shop.stateCode
+        renderGst()
         renderPrinters()
     }
 
@@ -523,7 +552,21 @@ class SettingsActivity : ParchiActivity() {
         small = smallPrint.isChecked,
         brand = printBrand.isChecked,
         logoPath = Logo.path(this),
+        legalName = legalName.text.toString().trim(),
+        state = state,
+        stateCode = stateCode,
+        gstRate = gstRate.text.toString().trim().toDoubleOrNull()?.takeIf { it in 0.0..28.0 } ?: Prefs.DEF_GST_RATE,
+        sac = sac.text.toString().trim(),
     )
+
+    /** The state button, and a word when the GSTIN can't be right for it. */
+    private fun renderGst() {
+        gstState.text = "$state ($stateCode)"
+        val note = findViewById<TextView>(R.id.gstinNote)
+        val problem = Prefs.gstinProblem(gstin.text.toString(), stateCode)
+        note.text = problem ?: ""
+        note.visibility = if (problem == null) View.GONE else View.VISIBLE
+    }
 
     /** The exact bitmap the bill prints, so there is no surprise at the printer. */
     private fun renderLogo() {

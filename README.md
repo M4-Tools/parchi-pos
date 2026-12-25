@@ -486,7 +486,8 @@ account, or the board menu.
   - running (blue): what has gone to the kitchen, and for how long;
   - a bill waiting for its payment (amber).
 - **Seating:** tap a free table, optionally count the guests, and the till opens for that table.
-- **Sending a round:** add dishes, then **Send to kitchen**. The kitchen printer prints the round with the table's name, and the device goes back to the tables.
+- **Sending a round:** add as many dishes as needed, then **Send to kitchen**. The kitchen printer prints the round's KOT with the table's name. The till stays on the table for the next round; **← Tables** goes back to the grid.
+  - **KOT is optional.** Tap **✓ KOT** above the order to turn it off for this round. The button then reads **Save to table**: the dishes go on the table and its bill, but nothing prints. The table tile and the order screen show *items without KOT*, and **Print KOT** on the order sends every waiting round to the kitchen on one slip.
   - Any device can add a round to any table.
   - A round never changes once sent.
 - **Taking an item back:** open **Rounds sent** on the order screen and tap the item. The kitchen gets a CANCEL slip with the reason. The till rule *Take back an item sent to the kitchen* decides whether that needs a manager PIN.
@@ -494,7 +495,7 @@ account, or the board menu.
 **The order screen** (tap a busy table) shows what the bill comes to so far first, then the rounds as the kitchen got them, folded under **Rounds sent**. From there:
 - **Print bill:**
   1. The device syncs first, so other devices' rounds are on it.
-  2. A preview shows the discount and the outlet's service charge. The guest may refuse the charge; tap *Take service charge off*.
+  2. A preview shows the discount and the outlet's service charge. The guest may refuse the charge; tap *Take service charge off*. The guest's mobile number and name can be typed here (both optional); a known number fills in the name.
   3. The bill prints with its invoice number, marked "To pay".
 - **Settle** when the guest pays: Cash, UPI, or onto a customer's dues. Until then Sales and the day close show the bill as *Not settled*.
 - **Reopen** a printed bill (till rule *Reopen a printed table bill*): it is voided, keeping its number, and the next bill gets a new one.
@@ -510,6 +511,56 @@ account, or the board menu.
 - **A round that arrives after the bill was printed:** the order says so. *Bill the rest* prints a second bill for just those dishes.
 
 **Before an outlet starts using tables,** every one of its devices must be on 0.8.0 or later. In the portal, under App versions, set the minimum to 0.8.0. An older version can't read a bill that hasn't been paid yet.
+
+## GST tax invoice and company details
+
+**Settings → On the bill** holds what the bill says about the business:
+- **Brand name** (large, on top) and **Registered name**: the name on the GST certificate, printed under the brand when it is different. For example, *Scoops & Sips* over *Punjabi Rasoi Foods*.
+- Address, phone, logo (owner's PIN), **GSTIN**. The GSTIN is checked as it is typed: 15 characters, starting with the state's code.
+- **State (place of supply)**: Uttar Pradesh (09) by default.
+- **GST % in menu prices**: 5 by default, and **SAC** 996331 (restaurant service).
+
+With a GSTIN the bill prints as a **TAX INVOICE**:
+- brand and registered names, address, phone, GSTIN, and *State: Uttar Pradesh (09)*;
+- the customer's name and mobile number, the invoice number, the date, and *Place of Supply: Uttar Pradesh (09)*;
+- the items, then the *Taxable Value*, then *CGST @ 2.5%* and *SGST @ 2.5%*;
+- the Grand Total, *Prices are inclusive of GST*, and the SAC.
+
+Menu prices include GST, so the tax is taken out of the price: a ₹567 bill is ₹540 taxable plus ₹13.50 CGST and ₹13.50 SGST. Any discount comes off before the tax is worked out, line by line, the same way Parchi Cloud works it out. A menu item with its own GST rate keeps that rate. Every other item is billed at the shop's rate, and new bills store that rate, so reports and the server see the same tax.
+
+## Customers (CRM)
+
+- **At the counter:** a **Mobile no.** box beside the customer's name. A number the outlet has billed before fills in the name it was given last time.
+- **On a table bill:** the same two boxes in the bill preview.
+- **Afterwards:** on any bill in Sales, **Add customer name & number** (or **Customer: …**) puts them on, or corrects them.
+- **Sales → Customers** lists everyone by number: name, visits, total spent and last visit, with a search. **Export customers (CSV)** gives the list for a loyalty tool or a WhatsApp broadcast.
+
+The list is made from the bills, so it follows them across phones through Parchi Cloud, and a voided bill drops out of it. Numbers are kept as 10 digits however they were typed (+91, a leading 0, spaces).
+
+## KOT on counter sales
+
+**✓ KOT** above the order decides whether this order's KOT prints with its bill. It starts at the Settings default (*Print the KOT by default*) for every new order. Tap it to make it read *KOT off* for one order. Swiggy and Zomato orders follow it too.
+
+The KOT of a bill already rung up prints from Sales: tap the bill, then **Print KOT only**.
+
+## Stock, purchases and reconciliation
+
+**Sales → Stock & purchases** opens the stock register for the day shown. You can move to other days with ‹ ›.
+
+- **Stock items:** what is counted (Milk in ltr, Veg momos in pcs, ice-cream tubs). Link each one to the menu items that use it, with how much one sale takes, so the day's sales come off it. For example, *Veg Momos (Full)* takes 8 pcs and *Veg Momos* in any other size 4 pcs; *Cold Coffee* takes 0.25 ltr of Milk.
+- **+ Purchase entry:** the stock item (a new name makes one), the quantity, the total cost (optional), the supplier and a note. Tap a purchase to void it with a reason.
+- **Count opening (start of day)** and **Count closing (end of day)** list every item with a box for what is there. The grey number is what the day should leave. Without a morning count, the opening is the last closing count.
+
+Each item then shows:
+
+    opening + purchased − sold − wasted = closing (calculated)
+    closing (counted) − closing (calculated) = variance
+
+- **Wasted** comes from the wastage register: a dish through its menu links, and a raw material by its name (kg↔g and ltr↔ml convert).
+- A variance is **highlighted**: red when stock is short, amber when there is more than there should be, with its value at the last purchase price. Items that differ come first, and the summary line totals the shortage.
+- **Export this day (CSV)** writes the reconciliation with an OK / SHORT / EXCESS / NOT COUNTED flag per item.
+
+For now the stock register is kept on the phone it is entered on, so count and enter purchases on one phone. It doesn't go to Parchi Cloud yet, and leaving an account keeps it.
 
 ## Cloud sync (IceCreamOS)
 

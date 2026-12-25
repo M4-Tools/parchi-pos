@@ -81,9 +81,9 @@
     <string name="section_bills">BILLS</string>
     <string name="no_bills">No bills on this day.</string>
     <string name="bill_title">Token %1$s · %2$s</string>
-    <string name="reprint_both">Reprint bill &amp; parchi</string>
+    <string name="reprint_both">Reprint bill &amp; KOT</string>
     <string name="reprint_bill">Reprint bill only</string>
-    <string name="reprint_parchi">Reprint parchi only</string>
+    <string name="reprint_parchi">Print KOT only</string>
     <string name="void_bill">Void bill</string>
     <string name="restore_bill">Restore bill</string>
     <string name="change_date">Change date</string>
@@ -119,7 +119,7 @@
     <string name="label_paper">Paper</string>
     <string name="paper_80">80 mm</string>
     <string name="paper_58">58 mm</string>
-    <string name="label_print_parchi">Print a kitchen parchi with every bill</string>
+    <string name="label_print_parchi">Print the KOT (kitchen parchi) by default. Each order on the till can still turn it off or on.</string>
     <string name="label_print_brand">Print the logo on the bill</string>
     <string name="label_small_print">Small print (shorter slips, less paper)</string>
     <string name="btn_test_bill">Test bill printer</string>
@@ -147,10 +147,10 @@
     <string name="slip_parchi">Parchi</string>
     <string name="slip_failed">%1$s on %2$s: %3$s</string>
     <string name="hint_test">A Wi-Fi printer must be on the same network as this device. Pair a Bluetooth printer in Android\'s Bluetooth settings first (the PIN is usually 0000 or 1234), then choose it here.</string>
-    <string name="label_shop_name">Shop name</string>
+    <string name="label_shop_name">Brand name (on top of the bill)</string>
     <string name="label_address">Address</string>
     <string name="label_phone">Phone</string>
-    <string name="label_gstin">GSTIN (optional)</string>
+    <string name="label_gstin">GSTIN (with it the bill prints as a tax invoice)</string>
     <string name="label_footer">Footer line</string>
     <string name="hint_footer">Thank you! Visit again.</string>
     <string name="toast_saved">Saved</string>
@@ -758,4 +758,82 @@
     <string name="label_print_qr_orders">Print QR orders on this phone (guest orders from the table QR, accepted in OmniPOS)</string>
     <string name="qr_kot_printed">QR order: %1$s round %2$d sent to the kitchen</string>
     <string name="qr_kot_failed">QR order for %1$s did not print: %2$s</string>
+
+    <!-- KOT on each order, and table rounds saved without one -->
+    <string name="kot_on">✓ KOT</string>
+    <string name="kot_off">KOT off</string>
+    <string name="btn_print_kot">Print KOT</string>
+    <string name="round_no_kot">· KOT NOT PRINTED</string>
+    <string name="kot_printed">KOT for %1$s sent to the kitchen</string>
+
+    <!-- Customer name and mobile number on bills (CRM) -->
+    <string name="hint_customer_phone">Mobile no.</string>
+    <string name="customer_known">Returning customer: %1$s</string>
+    <string name="err_customer_phone">Enter a 10-digit mobile number, or leave it empty</string>
+    <string name="add_customer">Add customer name &amp; number</string>
+    <string name="edit_customer">Customer: %1$s</string>
+    <string name="customer_title">Customer on bill %1$s</string>
+    <string name="btn_customers">Customers</string>
+    <string name="title_customers">Customers</string>
+    <string name="hint_search_customers">Search name or number</string>
+    <string name="btn_export_customers">Export customers (CSV)</string>
+    <string name="customers_none">No customers yet. Type a mobile number with a bill to start the list.</string>
+    <string name="customer_no_name">(no name)</string>
+    <string name="customer_last">last %1$s</string>
+
+    <!-- Company and GST -->
+    <string name="label_legal_name">Registered name (as on the GST certificate)</string>
+    <string name="hint_legal_name">Leave empty if it is the brand name</string>
+    <string name="label_gst_state">State (place of supply)</string>
+    <string name="label_gst_rate">GST % in menu prices</string>
+    <string name="label_sac">SAC code</string>
+    <string name="gst_hint">Menu prices include GST. A restaurant pays 5%: the bill shows CGST 2.5% and SGST 2.5% taken out of the price, the taxable value, the place of supply and SAC 996331. An item with its own GST rate in the menu keeps that rate.</string>
+
+    <!-- Stock: counts, purchases, reconciliation -->
+    <string name="btn_stock">Stock &amp; purchases</string>
+    <string name="title_stock">Stock</string>
+    <string name="btn_count_opening">Count opening (start of day)</string>
+    <string name="btn_count_closing">Count closing (end of day)</string>
+    <string name="btn_purchase">+ Purchase entry</string>
+    <string name="btn_stock_items">Stock items</string>
+    <string name="btn_export_stock">Export this day (CSV)</string>
+    <string name="stock_empty">No stock items yet. Add them under Stock items, or enter a purchase: a new name becomes a stock item. Link each one to the menu items that use it, so the day\'s sales come off it.</string>
+    <string name="stock_not_counted">Closing not counted yet for %1$d items.</string>
+    <string name="stock_short_value">short by %1$s</string>
+    <string name="stock_reconcile_heading">OPENING + PURCHASED − SOLD − WASTED = CLOSING</string>
+    <string name="stock_purchases_heading">PURCHASES THIS DAY (TAP TO VOID)</string>
+    <string name="stock_not_counted_short">not counted</string>
+    <string name="stock_ok">✓ matches</string>
+    <string name="stock_short">short %1$s</string>
+    <string name="stock_excess">extra %1$s</string>
+    <string name="stock_opening_none">Opening: no count yet (taken as 0)</string>
+    <string name="stock_opening_counted">Opening: counted this morning</string>
+    <string name="stock_opening_from">Opening: closing count of %1$s</string>
+    <string name="stock_sum">%1$s + %2$s − %3$s − %4$s = %5$s</string>
+    <string name="stock_counted">counted %1$s</string>
+    <string name="stock_no_uses">not linked to the menu, so no sales come off it</string>
+    <string name="stock_edit_item">Edit stock item</string>
+    <string name="void_purchase_title">Void this purchase of %1$s?</string>
+    <string name="count_closing_title">Closing stock · %1$s</string>
+    <string name="count_opening_title">Opening stock · %1$s</string>
+    <string name="count_closing_hint">Count what is on the shelf. The grey number is what the day should leave; a box left empty keeps its count as it was.</string>
+    <string name="count_opening_hint">Count what is there before the day starts. Without it, the opening is last night\'s closing count.</string>
+    <string name="hint_stock_item">Stock item (Milk, Veg momos…)</string>
+    <string name="stock_unit">Unit: %1$s</string>
+    <string name="hint_purchase_qty">Quantity bought</string>
+    <string name="hint_purchase_cost">Total cost ₹ (optional)</string>
+    <string name="hint_supplier">Supplier (optional)</string>
+    <string name="hint_note_optional">Note (optional)</string>
+    <string name="purchase_title">Purchase · %1$s</string>
+    <string name="purchase_saved">Added %1$s %2$s of %3$s</string>
+    <string name="stock_new_item">New stock item</string>
+    <string name="stock_uses_heading">Used by these menu items (how much one sale takes):</string>
+    <string name="stock_uses_none">None yet. Without one, sales don\'t come off this item.</string>
+    <string name="stock_add_use">+ Menu item that uses it</string>
+    <string name="stock_item_off">Stop counting</string>
+    <string name="stock_item_on">Count again</string>
+    <string name="stock_name_taken">There is a stock item with this name</string>
+    <string name="stock_pick_menu_item">Which menu item uses it?</string>
+    <string name="stock_use_qty">One %1$s takes how much (%2$s)?</string>
+    <string name="stock_any_size">Any size</string>
 </resources>

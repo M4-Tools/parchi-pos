@@ -42,7 +42,7 @@ class BillFormatTest {
         val text = String(Escpos.bill(shop, sale("Less spicy")), Charsets.ISO_8859_1)
         listOf("Punjabi Rasoi", "Phone: 9837177984", "GSTIN: 09AAWFP3769R1ZS", "Name:", "Dine In: 2", "Cashier: biller",
             "Bill No.: 261125-0001", "Qty.", "Price", "Amount", "Total Qty: 6   Sub Total", "255.00",
-            "CGST 2.5% (incl.)", "SGST 2.5% (incl.)", "Grand Total", "Rs.255.00", "Remarks: Less spicy", "Thanks For Visit",
+            "CGST @ 2.5%", "SGST @ 2.5%", "TAX INVOICE", "Place of Supply: Uttar Pradesh (09)", "Grand Total", "Rs.255.00", "Remarks: Less spicy", "Thanks For Visit",
         ).forEach { assertTrue(it, text.contains(it)) }
         // Every line fits the paper.
         text.split('\n').map { l -> l.filter { it.code in 0x20..0x7e } }.forEach { assertTrue(it, it.length <= 48 + 4) }

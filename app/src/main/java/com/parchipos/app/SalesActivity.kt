@@ -60,6 +60,8 @@ class SalesActivity : ParchiActivity() {
         expensesTotal = findViewById(R.id.expensesTotal)
         findViewById<Button>(R.id.btnAddExpense).setOnClickListener { addExpense() }
         findViewById<Button>(R.id.btnAddWastage).setOnClickListener { addWastage() }
+        findViewById<Button>(R.id.btnStock).setOnClickListener { startActivity(android.content.Intent(this, StockActivity::class.java).putExtra(StockActivity.EXTRA_DAY, SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time))) }
+        findViewById<Button>(R.id.btnCustomers).setOnClickListener { startActivity(android.content.Intent(this, CustomersActivity::class.java)) }
         noBills = findViewById(R.id.noBills)
         billList = findViewById(R.id.billList)
 
@@ -300,12 +302,13 @@ class SalesActivity : ParchiActivity() {
             AlertDialog.Builder(this)
                 .setTitle(getString(R.string.bill_title, s.label, MainActivity.rs(s.total)) + (s.table?.let { "  ·  $it" } ?: ""))
                 .setItems(arrayOf(getString(R.string.settle_bill), getString(R.string.reprint_bill), getString(R.string.void_bill),
-                    getString(R.string.change_order_type, OrderType.label(this, s.type)))) { _, which ->
+                    getString(R.string.change_order_type, OrderType.label(this, s.type)), customerLabel(s))) { _, which ->
                     when (which) {
                         0 -> TableUi.settle(this, s, s.table ?: s.label) { load() }
                         1 -> reprint(s, bill = true, parchi = false)
                         2 -> Manager.approve(this, Rules.VOID_BILL) { confirmVoid(s, it) }
                         3 -> changeOrderType(s)
+                        4 -> editCustomer(s)
                     }
                 }
                 .show()
@@ -320,7 +323,9 @@ class SalesActivity : ParchiActivity() {
             getString(R.string.change_payment_any),
         ) + (if (!s.voided) arrayOf(getString(R.string.change_order_type, OrderType.label(this, s.type))) else emptyArray()) +
             // A Swiggy / Zomato order on the wrong platform or restaurant.
-            (if (s.online && !s.voided) arrayOf(getString(R.string.change_platform, platformLabel(s))) else emptyArray())
+            (if (s.online && !s.voided) arrayOf(getString(R.string.change_platform, platformLabel(s))) else emptyArray()) +
+            // The customer's name and mobile number, for the bill and the customer list (not on a platform's order).
+            (if (!s.online && !s.voided) arrayOf(customerLabel(s)) else emptyArray())
         // A custom title, because a stock one cuts off after two lines and the
         // point is to see what was on the bill before reprinting or voiding it.
         val header = text(getString(R.string.bill_title, s.label, MainActivity.rs(s.total)) +
@@ -339,10 +344,37 @@ class SalesActivity : ParchiActivity() {
                     4 -> Manager.approve(this, Rules.BACK_DATE) { changeDate(s, it) }
                     5 -> Manager.approve(this, Rules.CHANGE_PAYMENT) { changePayment(s, it) }
                     6 -> changeOrderType(s)
-                    7 -> Manager.approve(this, Rules.CHANGE_PAYMENT) { changePlatform(s, it) }
+                    else -> when (labels[which]) {
+                        customerLabel(s) -> editCustomer(s)
+                        else -> Manager.approve(this, Rules.CHANGE_PAYMENT) { changePlatform(s, it) }
+                    }
                 }
             }
             .show()
+    }
+
+    private fun customerLabel(s: Sale): String =
+        if (s.customer.isBlank() && s.customerPhone.isBlank()) getString(R.string.add_customer)
+        else getString(R.string.edit_customer, listOf(s.customer, s.customerPhone).filter { it.isNotBlank() }.joinToString(" · "))
+
+    /** Name and mobile number on a bill after it was rung up: a credit bill keeps its account's name. */
+    private fun editCustomer(s: Sale) {
+        val name = android.widget.EditText(this).apply {
+            hint = getString(R.string.hint_customer); setText(s.customer); isEnabled = !s.onCredit
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        val phone = android.widget.EditText(this).apply { hint = getString(R.string.hint_customer_phone); setText(s.customerPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); addView(phone); addView(name) }
+        val d = AlertDialog.Builder(this).setTitle(getString(R.string.customer_title, s.label)).setView(box)
+            .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null).create()
+        d.show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (!Contacts.valid(phone.text.toString())) { phone.error = getString(R.string.err_customer_phone); return@setOnClickListener }
+            Sales.setCustomer(this, s.uid, name.text.toString(), phone.text.toString())
+            Sync.kick(this)
+            d.dismiss()
+            load()
+        }
     }
 
     private fun changeOrderType(s: Sale) {

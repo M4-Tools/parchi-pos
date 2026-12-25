@@ -137,6 +137,12 @@ data class Sale(
      * Empty for every other payment.
      */
     val split: Map<String, Double> = emptyMap(),
+    /**
+     * The customer's mobile number, as typed at the counter or the table
+     * ([Contacts] keeps the outlet's customers by it, for loyalty and offers).
+     * Ten digits, or "" when not asked.
+     */
+    val customerPhone: String = "",
 ) {
     /** What came into the drawer in cash for this bill: all of a cash bill, a split bill's cash part. */
     val paidCash: Double get() = when (payment) { "CASH" -> total; SPLIT -> split["CASH"] ?: 0.0; else -> 0.0 }
@@ -226,9 +232,17 @@ object Sales {
      * A printed table bill is paid: how (credit goes on [customer]'s dues), and when. The first
      * payment of a bill is part of the sale, so it needs no PIN; changing it later is [setPayment].
      */
-    fun settle(c: Context, uid: String, payment: String, customer: String = "", split: Map<String, Double> = emptyMap()) = edit(c, uid, "payment", null) {
+    fun settle(c: Context, uid: String, payment: String, customer: String = "", split: Map<String, Double> = emptyMap(), phone: String = "") = edit(c, uid, "payment", null) {
         val name = customer.trim().ifBlank { it.customer }
-        it.copy(payment = payment, split = if (payment == SPLIT) split else emptyMap(), customer = name, customerId = if (payment == CREDIT) Customers.ensure(c, name) else null, settledAt = Cloud.now(c))
+        it.copy(payment = payment, split = if (payment == SPLIT) split else emptyMap(), customer = name, customerId = if (payment == CREDIT) Customers.ensure(c, name) else null, settledAt = Cloud.now(c),
+            customerPhone = Contacts.normalize(phone).ifEmpty { it.customerPhone })
+    }
+
+    /** The customer's name and number on a bill, typed or corrected after it was rung up. */
+    fun setCustomer(c: Context, uid: String, name: String, phone: String) = edit(c, uid, "payment", null) {
+        // A credit bill's name is its account: only its number changes here.
+        if (it.onCredit) it.copy(customerPhone = Contacts.normalize(phone))
+        else it.copy(customer = name.trim().take(60), customerPhone = Contacts.normalize(phone))
     }
 
     /**
@@ -362,7 +376,7 @@ object Sales {
     fun toCsv(sales: List<Sale>): String {
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val time = SimpleDateFormat("HH:mm", Locale.US)
-        val sb = StringBuilder("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total,order_type,channel,channel_order_id,listing_name,packing,paid_cash,paid_upi,foc,foc_worth\n")
+        val sb = StringBuilder("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total,order_type,channel,channel_order_id,listing_name,packing,paid_cash,paid_upi,foc,foc_worth,customer_phone\n")
         for (s in sales) {
             val d = Date(s.time)
             for (l in s.lines) {
@@ -379,6 +393,7 @@ object Sales {
                     if (!s.voided && s.paidCash > 0) money(s.paidCash) else "", if (!s.voided && s.paidUpi > 0) money(s.paidUpi) else "",
                     // Given free: the offer or reason, and what it would have cost.
                     l.foc ?: "", if (l.foc != null) money((l.mrp ?: 0.0) * l.qty) else "",
+                    s.customerPhone,
                 ).joinToString(",") { csvCell(it) }).append('\n')
             }
         }

@@ -80,6 +80,10 @@ class MainActivity : ParchiActivity() {
     private lateinit var cartScroll: ScrollView
     private lateinit var cartLines: LinearLayout
     private lateinit var customer: AutoCompleteTextView
+    /** The customer's mobile number, beside their name: on the bill and in [Contacts]. */
+    private lateinit var customerPhone: EditText
+    private lateinit var customerRow: View
+    private lateinit var btnKot: TextView
     private lateinit var payCash: Button
     private lateinit var payUpi: Button
     private lateinit var payCredit: Button
@@ -131,6 +135,8 @@ class MainActivity : ParchiActivity() {
     private var discountReason = ""
     /** Special instructions for the whole order, printed as Remarks on the KOT and the bill. */
     private var remark = ""
+    /** This order's KOT prints (the kitchen's slip); starts at the Settings default for each new order. */
+    private var kot = true
     /**
      * Midnight of a past day when ringing up a bill that was missed, else null
      * for now. It belongs to the one order: cleared with the cart, and when the
@@ -182,6 +188,26 @@ class MainActivity : ParchiActivity() {
         cartScroll = findViewById(R.id.cartScroll)
         cartLines = findViewById(R.id.cartLines)
         customer = findViewById(R.id.customer)
+        customerPhone = findViewById(R.id.customerPhone)
+        customerRow = findViewById(R.id.customerRow)
+        btnKot = findViewById(R.id.btnKot)
+        kot = Prefs.kotByDefault(this)
+        btnKot.setOnClickListener { kot = !kot; renderCart() }
+        // A number the outlet has seen fills in the name it was given last time.
+        customerPhone.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                customerPhone.error = null
+                if (channel != null || customer.text.isNotBlank()) return
+                if (Contacts.normalize(s?.toString() ?: "").length != 10) return
+                Contacts.find(this@MainActivity, s.toString())?.name?.takeIf { it.isNotBlank() }?.let {
+                    customer.setText(it)
+                    customer.dismissDropDown()
+                    Feedback.bar(this@MainActivity, getString(R.string.customer_known, it))
+                }
+            }
+        })
         payCash = findViewById(R.id.payCash)
         payUpi = findViewById(R.id.payUpi)
         payCredit = findViewById(R.id.payCredit)
@@ -291,7 +317,7 @@ class MainActivity : ParchiActivity() {
     /** Table mode hides what a round doesn't have: payment, customer, discount, another day. */
     private fun renderTableMode() {
         tableBar.visibility = if (inTable) View.VISIBLE else View.GONE
-        val counterOnly = listOf<View>(customer, payCash.parent as View, btnDiscount, btnBillDay, findViewById(R.id.btnSave), findViewById(R.id.btnCartMore))
+        val counterOnly = listOf<View>(customerRow, payCash.parent as View, btnDiscount, btnBillDay, findViewById(R.id.btnSave), findViewById(R.id.btnCartMore))
         counterOnly.forEach { it.visibility = if (inTable) View.GONE else View.VISIBLE }
         findViewById<Button>(R.id.btnOrder).visibility = if (inTable && tableOrderId != null) View.VISIBLE else View.GONE
         if (inTable) {
@@ -788,7 +814,7 @@ class MainActivity : ParchiActivity() {
         cartCard.visibility = if (cart.isEmpty() && !wide) View.GONE else View.VISIBLE
         val empty = cart.isEmpty()
         cartEmpty.visibility = if (empty) View.VISIBLE else View.GONE
-        listOf<View>(cartScroll, customer, payCash.parent as View, btnCharge.parent as View, btnDiscount, findViewById(R.id.btnRemark), btnBillDay, findViewById(R.id.btnClear), findViewById(R.id.btnCartMore))
+        listOf<View>(cartScroll, customerRow, payCash.parent as View, btnCharge.parent as View, btnDiscount, btnKot, findViewById(R.id.btnRemark), btnBillDay, findViewById(R.id.btnClear), findViewById(R.id.btnCartMore))
             .forEach { it.visibility = if (empty) View.GONE else View.VISIBLE }
         if (empty) {
             cartTitle.visibility = View.VISIBLE
@@ -796,7 +822,10 @@ class MainActivity : ParchiActivity() {
             discountLine.visibility = View.GONE
             return
         }
-        if (inTable) listOf<View>(customer, payCash.parent as View, btnDiscount, btnBillDay, findViewById(R.id.btnCartMore)).forEach { it.visibility = View.GONE }
+        if (inTable) listOf<View>(customerRow, payCash.parent as View, btnDiscount, btnBillDay, findViewById(R.id.btnCartMore)).forEach { it.visibility = View.GONE }
+        // KOT on or off for this order: shown by the tick as well as the colour.
+        btnKot.text = getString(if (kot) R.string.kot_on else R.string.kot_off)
+        btnKot.setTextColor(getColor(if (kot) R.color.accent else R.color.ink_faint))
 
         for (line in cart.values) {
             val row = LinearLayout(this).apply {
@@ -877,7 +906,7 @@ class MainActivity : ParchiActivity() {
         cartTitle.post { if ((cartTitle.layout?.getEllipsisCount(0) ?: 0) > 0) cartTitle.text = resources.getQuantityString(R.plurals.n_items, count, count) }
         cartTitle.visibility = if (wide) View.INVISIBLE else View.VISIBLE
         if (inTable) {
-            btnCharge.text = resources.getQuantityString(R.plurals.btn_send_kitchen, count, count)
+            btnCharge.text = resources.getQuantityString(if (kot) R.plurals.btn_send_kitchen else R.plurals.btn_save_table, count, count)
             discountLine.visibility = View.GONE
             return
         }
@@ -919,6 +948,8 @@ class MainActivity : ParchiActivity() {
             b.setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
         }
         findViewById<View>(R.id.btnSave).visibility = if (ch != null || inTable || cart.isEmpty()) View.GONE else View.VISIBLE
+        // A platform's order takes its order number in the name box, and no customer number.
+        customerPhone.visibility = if (ch != null) View.GONE else View.VISIBLE
         if (ch != null) {
             customer.hint = getString(R.string.channel_order_hint, Channels.label(this, ch))
             customer.setAdapter(null)
@@ -967,12 +998,14 @@ class MainActivity : ParchiActivity() {
         val keepApprovals = approvals.toList()
         val day = billDay; val pct = discountPct; val flat = discountFlat; val why = discountReason; val note = remark
         val name = customer.text.toString(); val pay = payment; val ch = channel
+        val phoneNo = customerPhone.text.toString(); val withKot = kot
         clearCart()
         Feedback.bar(this, getString(R.string.cart_cleared), getString(R.string.btn_undo)) {
             lines.forEachIndexed { i, l -> l.qty = qtys[i]; cart[l.key] = l }
             approvals.addAll(keepApprovals)
             billDay = day; discountPct = pct; discountFlat = flat; discountReason = why; remark = note
             customer.setText(name); payment = pay
+            customerPhone.setText(phoneNo); kot = withKot
             if (ch != null) { channel = ch; renderSource() }
             renderPayment()
             renderGrid()
@@ -1327,6 +1360,8 @@ class MainActivity : ParchiActivity() {
         discountReason = ""
         remark = ""
         customer.setText("")
+        customerPhone.setText("")
+        kot = Prefs.kotByDefault(this)
         search.setText("")
         payment = "CASH"
         packing = 0.0
@@ -1348,6 +1383,12 @@ class MainActivity : ParchiActivity() {
             // A credit bill with no name could never be collected.
             customer.error = getString(R.string.err_credit_name)
             customer.requestFocus()
+            return
+        }
+        // A number that can't be a phone would only be noise in the customer list.
+        if (ch == null && !Contacts.valid(customerPhone.text.toString())) {
+            customerPhone.error = getString(R.string.err_customer_phone)
+            customerPhone.requestFocus()
             return
         }
         // Part cash, part UPI: how much of the final total came in cash, asked once the bill is complete.
@@ -1407,12 +1448,14 @@ class MainActivity : ParchiActivity() {
             invoiceNo = if (ch != null) null else Cloud.nextInvoice(this, SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now))),
             channel = ch,
             channelOrderId = if (ch != null) name.take(40).ifEmpty { null } else null,
+            // GST in the price: the menu's rate, or the shop's (Settings → Company and GST) once it has a GSTIN.
             lines = cart.values.map {
-                SaleLine(it.name, it.price, it.qty, it.note, itemId = it.itemId, variant = it.variant, custom = it.itemId == null, taxRate = it.tax, foc = it.foc, mrp = it.mrp)
+                SaleLine(it.name, it.price, it.qty, it.note, itemId = it.itemId, variant = it.variant, custom = it.itemId == null, taxRate = Prefs.lineRate(this, it.tax), foc = it.foc, mrp = it.mrp)
             },
             payment = if (ch != null) ONLINE else payment,
             split = if (ch == null && payment == SPLIT) split.orEmpty() else emptyMap(),
             customer = if (ch != null) "" else name,
+            customerPhone = if (ch != null) "" else Contacts.normalize(customerPhone.text.toString()),
             discount = discountAmount(cart.values.sumOf { it.price * it.qty }),
             discountReason = discountReason,
             remark = remark,
@@ -1431,6 +1474,7 @@ class MainActivity : ParchiActivity() {
                 .show()
             return
         }
+        val withKot = kot
         clearCart()
         Sync.kick(this)
         // Done, in a glance: a buzz and a tone, and the token and amount along the bottom.
@@ -1438,7 +1482,7 @@ class MainActivity : ParchiActivity() {
         if (ch != null) {
             // The kitchen needs to make it; the platform gives the customer its own invoice.
             Feedback.bar(this, getString(R.string.channel_sent, Channels.label(this, ch) + (sale.listingName?.let { " · $it" } ?: ""), sale.label, rs(sale.total)), ms = 3_500)
-            print(sale, bill = false, parchi = true)
+            if (withKot) print(sale, bill = false, parchi = true)
             return
         }
         if (sale.onCredit) {
@@ -1449,31 +1493,39 @@ class MainActivity : ParchiActivity() {
             return
         }
         if (!sale.onCredit) Feedback.bar(this, getString(R.string.toast_printing, sale.label, rs(sale.total)), ms = 3_500)
-        print(sale)
+        print(sale, parchi = withKot)
     }
 
     /**
-     * The cart goes to the kitchen as the table's next round (the table's first opens its
-     * order), its slip prints on the kitchen printer, and the device goes back to the tables.
+     * The cart goes on the table as its next round (the table's first opens its order).
+     * With KOT on, the round's slip prints on the kitchen printer; with it off the round
+     * is only saved, and Print KOT on the order sends it later ([Kot]). The till stays on
+     * the table, so more items can be added; ← Tables goes back to the grid.
      */
     private fun sendRound() {
         val id = tableId ?: return
         val table = Tables.tables(this, includeOff = true).find { it.id == id } ?: return
-        val lines = cart.values.map { Tables.Line(it.name, it.price, it.qty, it.note, it.itemId, it.variant, it.itemId == null, it.tax) }
+        val lines = cart.values.map { Tables.Line(it.name, it.price, it.qty, it.note, it.itemId, it.variant, it.itemId == null, Prefs.lineRate(this, it.tax)) }
+        val withKot = kot
         val (order, round) = Store.tx(this) {
             val o = tableOrderId?.let { Tables.order(this, it) }?.takeIf { it.status != Tables.CANCELLED } ?: Tables.open(this, table, tableCovers)
-            o to Tables.send(this, o.id, lines, approvals.toList(), remark)
+            o to Tables.send(this, o.id, lines, approvals.toList(), remark, kot = withKot)
         }
         tableOrderId = order.id
         val no = Tables.rounds(this, setOf(order.id)).count { r -> r.lines.any { it.qty > 0 } }
         val name = tableName.ifBlank { table.name }
-        Printer.round(this, name, round, no, order.covers) { err ->
-            if (err != null && !isFinishing) Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show()
+        if (withKot) {
+            Kot.markPrinted(this, listOf(round.id))
+            Printer.round(this, name, round, no, order.covers) { err ->
+                if (err != null && !isFinishing) Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show()
+            }
         }
-        Toast.makeText(this, getString(R.string.sent_to_kitchen, name, no), Toast.LENGTH_SHORT).show()
+        val count = lines.sumOf { it.qty }
+        Feedback.bar(this, if (withKot) getString(R.string.sent_to_kitchen, name, no)
+            else resources.getQuantityString(R.plurals.saved_to_table, count, count, name), ms = 3_000)
         clearCart()
         Sync.kick(this)
-        exitTable()
+        renderTableMode()
     }
 
     /** Bill and parchi go to their own printers; Retry reprints only what failed. */

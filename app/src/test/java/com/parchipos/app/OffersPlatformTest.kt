@@ -69,9 +69,9 @@ class OffersPlatformTest {
         assertEquals(null, s.lines[0].foc)
 
         val csv = Sales.toCsv(listOf(s)).lines()
-        assertTrue(csv[0].endsWith(",foc,foc_worth"))
+        assertTrue(csv[0].endsWith(",foc,foc_worth,customer_phone"))
         assertTrue(csv[1].endsWith(",,"))
-        assertTrue(csv[2], csv[2].endsWith(",Free brownie on 399+,90.00"))
+        assertTrue(csv[2], csv[2].endsWith(",Free brownie on 399+,90.00,"))
 
         val summary = Summary.text("Shop", now, listOf(s), emptyList())
         assertTrue(summary, summary.contains("Freebies (FOC): 1, worth ₹90"))

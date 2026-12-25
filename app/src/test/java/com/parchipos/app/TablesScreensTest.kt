@@ -129,7 +129,20 @@ class TablesScreensTest {
         val order = Tables.orders(c).single()
         assertEquals(2, order.covers)
         assertEquals(listOf(listOf("Dal Makhani" to 1, "Sweet Lassi" to 2)), Tables.rounds(c, setOf(order.id)).map { r -> r.lines.map { it.name to it.qty } })
-        assertEquals(TablesActivity::class.java.name, shadowOf(tableTill).nextStartedActivity.component!!.className)
+        // The till stays on the table for the next round (← Tables goes back), and the KOT printed with it.
+        assertEquals(null, shadowOf(tableTill).nextStartedActivity)
+        assertEquals(View.VISIBLE, tableTill.findViewById<View>(R.id.tableBar).visibility)
+        assertTrue(Kot.pending(c, Tables.rounds(c, setOf(order.id))).isEmpty())
+
+        // KOT off: the round is saved to the table and waits for Print KOT on the order.
+        tableTill.findViewById<View>(R.id.btnKot).performClick()
+        tap(tillRoot, "Sweet Lassi")
+        assertEquals("Save to table · 1 item (no KOT)", charge.text.toString())
+        charge.performClick()
+        idle()
+        assertEquals(listOf(listOf("Sweet Lassi" to 1)), Kot.pending(c, Tables.rounds(c, setOf(order.id))).map { r -> r.lines.map { it.name to it.qty } })
+        Kot.markPrinted(c, Kot.pending(c, Tables.rounds(c, setOf(order.id))).map { it.id })
+        Tables.takeBack(c, order.id, Tables.rounds(c, setOf(order.id)).last(), 0, 1, "test", null)
 
         // Back on the grid T1 is running with what went to the kitchen.
         val grid2 = Robolectric.buildActivity(TablesActivity::class.java).setup().get()
