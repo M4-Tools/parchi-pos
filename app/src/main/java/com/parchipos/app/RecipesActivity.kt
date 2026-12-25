@@ -216,7 +216,7 @@ class RecipesActivity : ParchiActivity() {
             addView(text(getString(R.string.recipe_effective_help), Type.Role.META, R.color.ink_soft))
             addView(fromBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
             addView(note)
-            if (!Manager.available(this@RecipesActivity)) addView(text(getString(R.string.recipe_no_pins), Type.Role.LABEL, R.color.warn).apply { setPadding(0, dp(8), 0, 0) })
+            if (!Cloud.connected(this@RecipesActivity)) addView(text(getString(R.string.recipe_no_pins), Type.Role.LABEL, R.color.warn).apply { setPadding(0, dp(8), 0, 0) })
         }
         AlertDialog.Builder(this).setTitle(title).setView(box)
             .setPositiveButton(R.string.btn_save) { _, _ -> withAuthority { by, role -> go(from, note.text.toString(), by, role) } }
@@ -229,8 +229,12 @@ class RecipesActivity : ParchiActivity() {
      * ask, so the change is saved under the phone's name and the screen says so.
      */
     private fun withAuthority(go: (String, String) -> Unit) {
-        if (Manager.available(this)) Manager.unlock(this, Manager.MANAGERS) { s -> go(s.staff.name, s.staff.role) }
-        else go(Cloud.me(this)?.name ?: getString(R.string.this_phone), "")
+        when {
+            Manager.available(this) -> Manager.unlock(this, Manager.MANAGERS) { s -> go(s.staff.name, s.staff.role) }
+            // On Parchi Cloud the server takes a recipe only with a PIN: without any set, it can't be changed here.
+            Cloud.connected(this) -> AlertDialog.Builder(this).setTitle(R.string.title_pin).setMessage(R.string.recipe_needs_pin_setup).setPositiveButton(R.string.btn_ok, null).show()
+            else -> go(Cloud.me(this)?.name ?: getString(R.string.this_phone), "")
+        }
     }
 
     /** Every version of one recipe, newest first: from when, who saved it, what changed. */

@@ -16,7 +16,7 @@ import java.util.UUID
  * cash comes out of the drawer and shows in the till's expected cash ([Till]).
  * Voided purchases and payments stay in the records and leave the balance.
  *
- * Kept on this phone with the rest of the stock register.
+ * Synced with the rest of the stock register.
  */
 object Suppliers {
     const val KIND = "supplier"
@@ -50,7 +50,7 @@ object Suppliers {
     fun payments(c: Context): List<Payment> = Store.records(c, PAYMENT).mapNotNull(::paymentFrom).sortedBy { it.time }
 
     private fun save(c: Context, kind: String, id: String, data: JSONObject) =
-        Store.saveRecord(c, Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = false))
+        Store.saveRecord(c, Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = true))
 
     fun saveSupplier(c: Context, s: Supplier): Supplier {
         val x = s.copy(id = s.id.ifEmpty { "sup_" + UUID.randomUUID().toString().replace("-", "").take(16) }, name = s.name.trim().take(60))

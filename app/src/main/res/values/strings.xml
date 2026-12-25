@@ -986,10 +986,11 @@
     <string name="recipe_effective_help">The old version stays, and every day before this one keeps using it, so past stock and consumption don\'t change.</string>
     <string name="recipe_effective_from">In force from: %1$s (tap to change)</string>
     <string name="hint_change_note">What changed, and why (optional)</string>
-    <string name="recipe_no_pins">This phone has no owner or manager PINs (they come from Parchi Cloud), so the change is saved under this phone\'s name without a PIN.</string>
+    <string name="recipe_no_pins">This phone isn\'t on Parchi Cloud, so there are no PINs to ask for: the change is saved under this phone\'s name.</string>
     <string name="recipe_saved_from">New version saved, in force from %1$s</string>
     <string name="recipe_no_lines_save">Add an ingredient, or use Delete recipe to end it.</string>
     <string name="sum_platform_packing">%1$s (incl. %2$s packing)</string>
+    <string name="recipe_needs_pin_setup">Recipes on Parchi Cloud change only with an owner\'s or manager\'s PIN. Set a PIN for the owner in the Parchi portal (Staff), then try again.</string>
     <string name="role_owner">owner</string>
     <string name="role_manager">manager</string>
     <string name="role_none">no PIN</string>

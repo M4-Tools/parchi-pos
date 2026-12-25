@@ -16,9 +16,8 @@ import java.util.Locale
  *
  * One till for the outlet a day: the shop has one cash drawer, whichever
  * phone rang the bill up, so every phone's cash bills, cash collections and
- * cash expenses count (they reach this phone through Parchi Cloud). Open and
- * close it on one phone; the till record and supplier payments are kept on
- * that phone ([KIND] records), with a CSV in Reports.
+ * cash expenses count (they reach this phone through Parchi Cloud). The till
+ * ([KIND] records) syncs too, so any phone can open or close it; a CSV is in Reports.
  */
 object Till {
     const val KIND = "till"
@@ -60,7 +59,7 @@ object Till {
             .put("closedAt", s.closedAt ?: JSONObject.NULL).put("counted", s.counted?.let { Protocol.paise(it) } ?: JSONObject.NULL)
             .put("closedBy", s.closedBy).put("note", s.note).put("expectedAtClose", s.expectedAtClose?.let { Protocol.paise(it) } ?: JSONObject.NULL)
             .put("deviceId", Cloud.me(c)?.deviceId ?: JSONObject.NULL)
-        Store.saveRecord(c, Store.Rec(KIND, id(c, day), d, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = false))
+        Store.saveRecord(c, Store.Rec(KIND, id(c, day), d, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = true))
     }
 
     fun open(c: Context, day: String, opening: Double, by: String): Session {

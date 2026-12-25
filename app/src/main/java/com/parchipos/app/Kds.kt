@@ -14,8 +14,8 @@ import java.util.Locale
  * The KOTs are read from what the till already holds: counter and platform
  * bills that printed a KOT ([Sale.kot]), and table rounds that went to the
  * kitchen (a round saved without its KOT joins once Print KOT sends it).
- * Their progress (started, ready) is this phone's own, kept in [KIND]
- * records, so put the kitchen screen on one phone or tablet in the kitchen.
+ * Their progress (started, ready) is in [KIND] records, synced to every
+ * phone of the outlet.
  */
 object Kds {
     const val KIND = "kotStatus"
@@ -88,7 +88,7 @@ object Kds {
         val data = JSONObject().put("status", status)
             .put("startedAt", if (status == PENDING) 0 else t.startedAt ?: now)
             .put("readyAt", if (status == READY) t.readyAt ?: now else 0)
-        Store.saveRecord(c, Store.Rec(KIND, t.id, data, outletId = Cloud.me(c)?.outletId, updatedAt = now, dirty = false))
+        Store.saveRecord(c, Store.Rec(KIND, t.id, data, outletId = Cloud.me(c)?.outletId, updatedAt = now, dirty = true))
     }
 
     /** The day's KOTs with their times, for the reports. */

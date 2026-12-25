@@ -560,7 +560,7 @@ Each item then shows:
 - A variance is **highlighted**: red when stock is short, amber when there is more than there should be, with its value at the last purchase price. Items that differ come first, and the summary line totals the shortage.
 - **Export this day (CSV)** writes the reconciliation with an OK / SHORT / EXCESS / NOT COUNTED flag per item.
 
-For now the stock register is kept on the phone it is entered on, so count and enter purchases on one phone. It doesn't go to Parchi Cloud yet, and leaving an account keeps it.
+On Parchi Cloud, the stock register is the outlet's: materials, recipes, batches, purchases, counts, suppliers, the till and KOT times reach every phone of the outlet. A phone not connected keeps its own and uploads it when it connects. Recipe changes go up signed with the owner's or manager's PIN, and the server refuses one without it. Purchases, batches and supplier payments are voided, never deleted. Leaving an account keeps the register on the phone. This needs Parchi Cloud with the stock kinds (server PR "stock register sync"); an older server refuses them, and they wait on the phone, marked with the server's reason.
 
 ## Recipes (BOM) and production batches
 
@@ -615,7 +615,7 @@ The Stock screen then shows:
 
 - The difference is highlighted: red when short, amber when over.
 - **Reopen till** needs a manager's PIN where the outlet has them.
-- Open and close it on one phone: the till record and supplier payments are kept on that phone.
+- Any phone of the outlet can open, close or reopen it: the till goes through Parchi Cloud like the rest of the stock register.
 
 **Prices are the owner's:** changing a menu price, a size's price or a platform price, and changing a price at the till, all need the owner's PIN (a manager's where the outlet has no owner with a PIN), whatever the till rules say.
 
@@ -632,7 +632,7 @@ Each KOT shows its items, remarks and a running clock:
 - amber at two thirds of the **target time** (15 minutes by default; tap it to change);
 - red once it is late.
 
-**Start** and **Ready** record when it was started and finished. **Ready** lists the finished ones with their times, and the header gives the day's average and how many were late. Keep this screen on one phone or tablet in the kitchen: the start and ready times are kept on that device.
+**Start** and **Ready** record when it was started and finished. **Ready** lists the finished ones with their times, and the header gives the day's average and how many were late. Keep this screen on a phone or tablet in the kitchen. The start and ready times reach the other phones through Parchi Cloud.
 
 ## Reports
 

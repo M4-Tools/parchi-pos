@@ -76,4 +76,13 @@ class SupplierTillTest {
         Till.reopen(c, day)
         assertNull(Till.get(c, day)!!.counted)
     }
+
+    @Test fun theStockRegisterWaitsToGoUpToParchiCloud() {
+        val milk = Stock.ensureItem(c, "Milk", "ltr")
+        Stock.addPurchase(c, day, milk.id, 6.0, 360.0, "", "")
+        Till.open(c, day, 500.0, "Jatin")
+        val kinds = Store.outbox(c, 50).map { it.kind }.toSet()
+        assertTrue(kinds.toString(), kinds.containsAll(listOf("stockItem", "purchase", "till")))
+        assertTrue(Store.outboxCount(c) >= 3)
+    }
 }

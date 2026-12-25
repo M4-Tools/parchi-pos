@@ -26,7 +26,7 @@ import java.util.UUID
  * optional loss % for frying, trimming or boiling off: 100 g at 10% loss
  * takes 111.11 g ([withLoss], as OmniPOS's recipeDeduction.withLoss).
  *
- * Kept on this phone, like the rest of the stock register ([Stock]).
+ * Synced like the rest of the stock register ([Stock]); a recipe goes up signed with a manager's PIN.
  */
 object Bom {
     const val RECIPE = "recipe"
@@ -167,8 +167,11 @@ object Bom {
 
     // ── writing ─────────────────────────────────────────────────────────
 
-    private fun save(c: Context, kind: String, id: String, data: JSONObject) =
-        Store.saveRecord(c, Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = false))
+    /** Goes up to Parchi Cloud; a recipe is signed with the unlocked owner's or manager's PIN, which the server asks for. */
+    private fun save(c: Context, kind: String, id: String, data: JSONObject) {
+        val rec = Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = true)
+        Store.saveRecord(c, if (kind == RECIPE) Manager.signed(c, rec) else rec)
+    }
 
     /** One recipe per dish and size, and one per semi-finished stock item: saving one replaces it. */
     fun recipeId(target: String, itemId: String?, variant: String?, stockId: String?): String =

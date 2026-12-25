@@ -255,7 +255,7 @@ object SyncEngine {
     }
 
     /** Kinds the server takes from a device only with a manager's PIN (menu, header, rules, sold out). */
-    private val SIGNED_KINDS = setOf("category", "menuItem", "outlet", "rules", "itemStatus")
+    private val SIGNED_KINDS = setOf("category", "menuItem", "outlet", "rules", "itemStatus", "recipe")
 
     /**
      * A menu or header edit refused for want of a PIN (made offline, say, by

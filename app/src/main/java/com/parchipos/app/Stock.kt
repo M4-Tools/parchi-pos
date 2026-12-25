@@ -22,9 +22,9 @@ import java.util.UUID
  * Opening is the start-of-day count when one was taken, else the last
  * closing count before the day.
  *
- * Kept on this phone for now (records of kinds [ITEM], [PURCHASE] and
- * [COUNT], not sent to Parchi Cloud), so count and enter purchases on one
- * phone; a CSV of the day goes to the dashboard.
+ * Records of kinds [ITEM], [PURCHASE] and [COUNT], synced through Parchi
+ * Cloud to every phone of the outlet (Store.STOCK_KINDS); a CSV of the day
+ * goes to the dashboard.
  */
 object Stock {
     const val ITEM = "stockItem"
@@ -232,8 +232,8 @@ object Stock {
     private fun newId(prefix: String) = prefix + UUID.randomUUID().toString().replace("-", "").take(16)
 
     private fun save(c: Context, kind: String, id: String, data: JSONObject) {
-        // Not dirty: these kinds stay on the phone (see the class note), and nothing waits to go up.
-        Store.saveRecord(c, Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = false))
+        // Dirty: it goes up to Parchi Cloud (on connecting, for a phone not connected yet), and every phone of the outlet gets it.
+        Store.saveRecord(c, Store.Rec(kind, id, data, outletId = Cloud.me(c)?.outletId, updatedAt = Cloud.now(c), dirty = true))
     }
 
     fun saveItem(c: Context, id: String?, name: String, unit: String, uses: List<Use>, active: Boolean = true, kind: String? = null, reorder: Double? = null,
@@ -268,7 +268,7 @@ object Stock {
     fun setCount(c: Context, day: String, stockId: String, type: String, qty: Double?) {
         val id = "cnt_${day}_${type}_$stockId"
         if (qty == null) {
-            Store.record(c, COUNT, id)?.let { Store.saveRecord(c, it.copy(deleted = true, updatedAt = Cloud.now(c), dirty = false)) }
+            Store.record(c, COUNT, id)?.let { Store.saveRecord(c, it.copy(deleted = true, updatedAt = maxOf(Cloud.now(c), it.updatedAt + 1), dirty = true)) }
             return
         }
         save(c, COUNT, id, JSONObject().put("day", day).put("stockId", stockId).put("type", type).put("qty", qty)
