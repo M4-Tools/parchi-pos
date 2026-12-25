@@ -116,6 +116,8 @@ object Stock {
      */
     fun movements(items: List<Item>, purchases: List<Purchase>, bills: List<Sale>, wastage: List<Wastage.Entry>, day: String,
                   recipes: List<Bom.Recipe> = emptyList(), batches: List<Bom.Batch> = emptyList()): Map<String, Move> {
+        // The recipes as they stood that day: a later change never rewrites an earlier day.
+        val recipes = Bom.activeOn(recipes, day)
         val bought = HashMap<String, Double>(); val made = HashMap<String, Double>(); val sold = HashMap<String, Double>()
         val waste = HashMap<String, Double>(); val toMake = HashMap<String, Double>()
         fun add(m: HashMap<String, Double>, k: String, v: Double) { m[k] = (m[k] ?: 0.0) + v }

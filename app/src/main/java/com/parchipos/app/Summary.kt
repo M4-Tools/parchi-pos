@@ -71,7 +71,9 @@ object Summary {
             // Swiggy and Zomato orders: in the total, paid by the platform.
             val online = live.filter { it.online }
             if (online.isNotEmpty()) append("Online: " + online.groupBy { it.channel }.entries.joinToString(", ") { (ch, l) ->
-                (when (ch) { "SWIGGY" -> "Swiggy"; "ZOMATO" -> "Zomato"; else -> "Other online" }) + " " + rs(l.sumOf { it.total })
+                (when (ch) { "SWIGGY" -> "Swiggy"; "ZOMATO" -> "Zomato"; else -> "Other online" }) + " " + rs(l.sumOf { it.due }) +
+                    // The packing they collected is owed too, though it is not food sales.
+                    l.sumOf { it.packing }.let { pk -> if (pk > 0) " (incl. ${rs(pk)} packing)" else "" }
             } + "\n")
             val discount = live.sumOf { it.discount }
             if (discount > 0) append("Discounts: ${rs(discount)}\n")

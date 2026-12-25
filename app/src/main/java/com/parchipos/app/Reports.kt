@@ -52,7 +52,7 @@ object Reports {
         val consumption = consumption(c, from, to)
         return Summary(
             bills.size, bills.sumOf { it.total }, Protocol.rupees(taxable), Protocol.rupees(gst), bills.sumOf { it.discount },
-            bills.sumOf { it.paidCash }, bills.sumOf { it.paidUpi }, bills.filter { it.onCredit }.sumOf { it.total }, bills.filter { it.online }.sumOf { it.total },
+            bills.sumOf { it.paidCash }, bills.sumOf { it.paidUpi }, bills.filter { it.onCredit }.sumOf { it.total }, bills.filter { it.online }.sumOf { it.due },
             bills.filter { it.unsettled }.sumOf { it.total }, items.take(5), all.size - bills.size,
             tickets.size, ready.takeIf { it.isNotEmpty() }?.map { it.minutes(it.readyAt!!) }?.average(), ready.count { it.minutes(it.readyAt!!) > target },
             Stock.purchases(c).filter { !it.voided && it.day in from..to }.sumOf { it.cost },
@@ -66,13 +66,14 @@ object Reports {
     fun salesRegister(c: Context, from: String, to: String): String {
         val shop = Prefs.shop(c)
         val t = SimpleDateFormat("HH:mm", Locale.US)
-        val sb = StringBuilder("date,time,invoice_no,bill_id,token,customer,customer_phone,order_type,channel,payment,items,sub_total,discount,taxable_value,cgst,sgst,total,status,void_reason\n")
+        val sb = StringBuilder("date,time,invoice_no,bill_id,token,customer,customer_phone,order_type,channel,payment,items,sub_total,discount,taxable_value,cgst,sgst,total,status,void_reason,packing,due\n")
         for (s in Sales.between(c, from, to).sortedBy { it.time }) {
             val g = Escpos.gst(shop, s)
             val half = g.tax / 2
             sb.append(row(date(s.day), t.format(Date(s.time)), s.invoiceNo ?: "", s.id, s.label, s.customer, s.customerPhone, s.type ?: "", Sales.channelName(s.channel),
                 if (s.payment == SPLIT) "SPLIT (" + s.splitText { m(it) } + ")" else s.payment.ifEmpty { "NOT SETTLED" },
-                s.itemCount.toString(), m(s.subtotal), m(s.discount), p(g.taxable), p(g.tax - half), p(half), m(s.total), if (s.voided) "VOID" else "OK", s.voidReason))
+                s.itemCount.toString(), m(s.subtotal), m(s.discount), p(g.taxable), p(g.tax - half), p(half), m(s.total), if (s.voided) "VOID" else "OK", s.voidReason,
+                if (s.packing > 0) m(s.packing) else "", m(s.due)))
         }
         return sb.toString()
     }
@@ -118,11 +119,12 @@ object Reports {
 
     /** Each day's takings by how they were paid, for the cash book. */
     fun payments(c: Context, from: String, to: String): String {
-        val sb = StringBuilder("date,bills,cash,upi,credit,online_platforms,not_settled,discounts,voided_bills,total\n")
+        val sb = StringBuilder("date,bills,cash,upi,credit,online_platforms,not_settled,discounts,voided_bills,total,platform_packing,due_from_platforms\n")
         for ((day, all) in Sales.between(c, from, to).groupBy { it.day }.toSortedMap()) {
             val b = all.filter { !it.voided }
             sb.append(row(date(day), b.size.toString(), m(b.sumOf { it.paidCash }), m(b.sumOf { it.paidUpi }), m(b.filter { it.onCredit }.sumOf { it.total }),
-                m(b.filter { it.online }.sumOf { it.total }), m(b.filter { it.unsettled }.sumOf { it.total }), m(b.sumOf { it.discount }), (all.size - b.size).toString(), m(b.sumOf { it.total })))
+                m(b.filter { it.online }.sumOf { it.total }), m(b.filter { it.unsettled }.sumOf { it.total }), m(b.sumOf { it.discount }), (all.size - b.size).toString(), m(b.sumOf { it.total }),
+                m(b.filter { it.online }.sumOf { it.packing }), m(b.filter { it.online }.sumOf { it.due })))
         }
         return sb.toString()
     }

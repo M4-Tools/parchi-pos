@@ -156,4 +156,27 @@ class BomReportsTest {
         assertTrue(Reports.payments(c, day, day).lines()[1].startsWith("2026-12-25,2,105.00,210.00"))
         assertEquals(listOf("20261230", "20261231", "20270101"), Reports.days("20261230", "20270101"))
     }
+
+    @Test fun aRecipeChangeIsANewVersionAndPastDaysKeepTheOldOne() {
+        val momos = Stock.ensureItem(c, "Veg momos", "pcs")
+        val chutney = Stock.ensureItem(c, "Chutney", "g")
+        val base = Bom.Recipe("", Bom.MENU, "vm", null, null, "Veg Momos", 1.0, listOf(Bom.Line(momos.id, 8.0, "pcs")))
+        val v1 = Bom.saveRecipe(c, base, "20261201", "Mudit", "owner", "first")
+        val v2 = Bom.saveRecipe(c, base.copy(lines = listOf(Bom.Line(momos.id, 10.0, "pcs"), Bom.Line(chutney.id, 20.0, "g"))), day, "Jatin", "manager", "bigger plate")
+        assertEquals(listOf(1, 2), listOf(v1.version, v2.version))
+        assertEquals(2, Bom.recipes(c).size)
+        Sales.record(c, bill("y", SaleLine("Veg Momos", 80.0, 2, itemId = "vm"), at = noon - 86_400_000))
+        Sales.record(c, bill("t", SaleLine("Veg Momos", 80.0, 2, itemId = "vm")))
+        assertEquals(16.0, Stock.reconcile(c, "20261224").first { it.item.id == momos.id }.sold, 0.0)
+        assertEquals(20.0, Stock.reconcile(c, day).first { it.item.id == momos.id }.sold, 0.0)
+        val names = mapOf(momos.id to "Veg momos", chutney.id to "Chutney")
+        assertEquals(listOf("+ 20 g Chutney", "Veg momos 8 pcs → 10 pcs"), Bom.changes(v1, v2, names).sorted())
+        val h = Bom.history(Bom.recipes(c), v2.key)
+        assertEquals(listOf("Jatin", "Mudit"), h.map { it.savedBy })
+        assertEquals("bigger plate", h.first().changeNote)
+        Bom.removeRecipe(c, v2, "20261226", "Mudit", "owner")
+        assertTrue(Bom.activeOn(Bom.recipes(c), "20261226").isEmpty())
+        assertEquals(2, Bom.activeOn(Bom.recipes(c), day).single().lines.size)
+        assertEquals(3, Bom.latest(Bom.recipes(c), v2.key)!!.version)
+    }
 }

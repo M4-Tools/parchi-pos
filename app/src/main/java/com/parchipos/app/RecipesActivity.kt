@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
@@ -40,6 +41,7 @@ class RecipesActivity : ParchiActivity() {
         buttons.addView(button(getString(R.string.btn_import_recipes)) { importCsv() }, LinearLayout.LayoutParams(0, dp(44), 1f))
         buttons.addView(button(getString(R.string.btn_export_recipes)) { export(Bom.toCsv(this), "recipes.csv") }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
         root.addView(buttons)
+        root.addView(button(getString(R.string.btn_recipe_changes)) { allChanges() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(6) })
         search = EditText(this, null, 0, R.style.Field).apply {
             hint = getString(R.string.hint_search_menu)
             addTextChangedListener(object : TextWatcher {
@@ -62,7 +64,9 @@ class RecipesActivity : ParchiActivity() {
     private fun render() {
         list.removeAllViews()
         val q = search.text.toString().trim().lowercase(Locale.ROOT)
-        val recipes = Bom.recipes(this)
+        // What is in force today; the editor starts from each recipe's newest version.
+        val all = Bom.recipes(this)
+        val recipes = Bom.current(this)
         val items = Stock.items(this, includeOff = true).associateBy { it.id }
 
         // Semi-finished items first: they are few, and the dishes use them.
@@ -71,7 +75,7 @@ class RecipesActivity : ParchiActivity() {
         for (s in semis) {
             val r = Bom.productionRecipe(recipes, s.id)
             list.addView(card(s.name + "  (${s.unit})", r?.let { summary(it, items) } ?: getString(R.string.recipe_none), r != null) {
-                editRecipe(r ?: Bom.Recipe("", Bom.STOCK, null, null, s.id, s.name, 1.0, emptyList()))
+                editRecipe(Bom.latest(all, Bom.recipeId(Bom.STOCK, null, null, s.id)) ?: Bom.Recipe("", Bom.STOCK, null, null, s.id, s.name, 1.0, emptyList()))
             })
         }
         list.addView(button("+ " + getString(R.string.recipe_new_semi)) { newSemi() }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(8) } })
@@ -85,15 +89,15 @@ class RecipesActivity : ParchiActivity() {
             val mine = recipes.filter { it.target == Bom.MENU && it.itemId == m.id }.sortedBy { r -> if (r.variant == null) -1 else m.variants.indexOfFirst { it.label == r.variant } }
             val sub = if (mine.isEmpty()) getString(R.string.recipe_none)
                 else mine.joinToString("\n") { r -> (r.variant ?: if (m.variants.isNotEmpty()) getString(R.string.stock_any_size) else "") .let { if (it.isEmpty()) "" else "$it: " } + summary(r, items) }
-            list.addView(card(m.name + if (m.variants.isNotEmpty()) "  (" + m.variants.joinToString(" / ") { it.label } + ")" else "", sub, mine.isNotEmpty()) { pickSize(m, recipes) })
+            list.addView(card(m.name + if (m.variants.isNotEmpty()) "  (" + m.variants.joinToString(" / ") { it.label } + ")" else "", sub, mine.isNotEmpty()) { pickSize(m, recipes, all) })
         }
     }
 
     /** A dish with sizes: which recipe to edit, any size (the default) or one size's own. */
-    private fun pickSize(m: MenuItem, recipes: List<Bom.Recipe>) {
+    private fun pickSize(m: MenuItem, recipes: List<Bom.Recipe>, all: List<Bom.Recipe>) {
         fun open(v: String?) {
             val title = m.name + (v?.let { " ($it)" } ?: if (m.variants.isNotEmpty()) " · " + getString(R.string.stock_any_size) else "")
-            val r = recipes.firstOrNull { it.target == Bom.MENU && it.itemId == m.id && it.variant == v }
+            val r = Bom.latest(all, Bom.recipeId(Bom.MENU, m.id, v, null))?.let { if (it.removed) it.copy(lines = emptyList()) else it }
             editRecipe(r ?: Bom.Recipe("", Bom.MENU, m.id, v, null, title, 1.0, Bom.recipeFor(recipes, m.id, v)?.lines ?: emptyList()))
         }
         if (m.variants.isEmpty()) { open(null); return }
@@ -134,6 +138,13 @@ class RecipesActivity : ParchiActivity() {
             box.addView(text(getString(R.string.recipe_yield_label, items[r.stockId]?.unit ?: ""), Type.Role.LABEL, R.color.ink_soft))
             box.addView(yieldField)
         } else box.addView(text(getString(R.string.recipe_menu_hint), Type.Role.LABEL, R.color.ink_soft))
+        // Which version this is, from when, and by whom; History lists every one.
+        if (r.id.isNotEmpty()) {
+            box.addView(text(versionLine(r), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(4), 0, 0) })
+            box.addView(text(getString(R.string.recipe_history_link), Type.Role.BODY, R.color.accent, bold = true).apply {
+                setPadding(0, dp(6), 0, dp(6)); setOnClickListener { showHistory(r.key, r.name) }
+            })
+        }
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun show() {
             rows.removeAllViews()
@@ -151,17 +162,115 @@ class RecipesActivity : ParchiActivity() {
         box.addView(button(getString(R.string.recipe_add_line)) { addLine { lines.add(it); show() } })
         val d = AlertDialog.Builder(this).setTitle(r.name).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null)
-            .apply { if (r.id.isNotEmpty()) setNeutralButton(R.string.recipe_delete) { _, _ -> Bom.deleteRecipe(this@RecipesActivity, r.id); render() } }
+            .apply { if (r.id.isNotEmpty() && !r.removed) setNeutralButton(R.string.recipe_delete, null) }
             .create()
         d.show()
+        d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+            confirmChange(getString(R.string.recipe_remove_title, r.name)) { from, note, by, role ->
+                Bom.removeRecipe(this, r, from, by, role, note)
+                d.dismiss(); render()
+            }
+        }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val y = if (r.target == Bom.STOCK) yieldField.text.toString().trim().toDoubleOrNull() else 1.0
             if (y == null || y <= 0) { yieldField.error = getString(R.string.recipe_yield_label, ""); return@setOnClickListener }
-            if (lines.isEmpty()) { if (r.id.isNotEmpty()) Bom.deleteRecipe(this, r.id) } else Bom.saveRecipe(this, r.copy(yieldQty = y, lines = lines))
-            d.dismiss()
-            render()
+            if (lines.isEmpty()) { Toast.makeText(this, R.string.recipe_no_lines_save, Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            val next = r.copy(yieldQty = y, lines = lines)
+            if (r.id.isNotEmpty() && !r.removed && next.yieldQty == r.yieldQty && next.lines == r.lines) { d.dismiss(); return@setOnClickListener }
+            confirmChange(getString(R.string.recipe_save_title, r.name)) { from, note, by, role ->
+                Bom.saveRecipe(this, next, from, by, role, note)
+                Toast.makeText(this, getString(R.string.recipe_saved_from, shortDay(from)), Toast.LENGTH_LONG).show()
+                d.dismiss(); render()
+            }
         }
     }
+
+    private fun versionLine(r: Bom.Recipe): String {
+        val from = if (r.validFrom == Bom.SINCE_EVER) getString(R.string.recipe_from_start) else getString(R.string.recipe_from_day, shortDay(r.validFrom))
+        val upcoming = r.validFrom > Bom.dayOf(Cloud.now(this))
+        return getString(R.string.recipe_version_line, r.version, from) +
+            (if (upcoming) "  · " + getString(R.string.recipe_upcoming) else "") +
+            (if (r.savedBy.isNotBlank()) "  · " + getString(R.string.recipe_saved_by, r.savedBy, roleName(r.savedRole)) else "")
+    }
+
+    private fun roleName(role: String) = when (role) { "owner" -> getString(R.string.role_owner); "manager" -> getString(R.string.role_manager); else -> getString(R.string.role_none) }
+
+    /**
+     * Before a recipe changes: from which day (today unless picked, never before the
+     * last version's start), what changed, then an owner's or manager's PIN.
+     */
+    private fun confirmChange(title: String, go: (String, String, String, String) -> Unit) {
+        val today = Bom.dayOf(Cloud.now(this))
+        var from = today
+        val fromBtn = Button(this).apply { isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary) }
+        fun showFrom() { fromBtn.text = getString(R.string.recipe_effective_from, if (from == today) getString(R.string.range_today) + " · " + shortDay(from) else shortDay(from)) }
+        showFrom()
+        fromBtn.setOnClickListener {
+            val cal = java.util.Calendar.getInstance().apply { time = KEY.parse(from)!! }
+            android.app.DatePickerDialog(this, { _, y, m, dd -> cal.set(y, m, dd); from = KEY.format(cal.time); showFrom() },
+                cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        }
+        val note = EditText(this).apply { hint = getString(R.string.hint_change_note); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            addView(text(getString(R.string.recipe_effective_help), Type.Role.META, R.color.ink_soft))
+            addView(fromBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+            addView(note)
+            if (!Manager.available(this@RecipesActivity)) addView(text(getString(R.string.recipe_no_pins), Type.Role.LABEL, R.color.warn).apply { setPadding(0, dp(8), 0, 0) })
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton(R.string.btn_save) { _, _ -> withAuthority { by, role -> go(from, note.text.toString(), by, role) } }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /**
+     * An owner's or manager's PIN before a recipe changes; their name goes on the
+     * version. A phone with no staff PINs (not on Parchi Cloud, or none set) can't
+     * ask, so the change is saved under the phone's name and the screen says so.
+     */
+    private fun withAuthority(go: (String, String) -> Unit) {
+        if (Manager.available(this)) Manager.unlock(this, Manager.MANAGERS) { s -> go(s.staff.name, s.staff.role) }
+        else go(Cloud.me(this)?.name ?: getString(R.string.this_phone), "")
+    }
+
+    /** Every version of one recipe, newest first: from when, who saved it, what changed. */
+    private fun showHistory(key: String, name: String) {
+        val all = Bom.recipes(this)
+        val names = Stock.items(this, includeOff = true).associate { it.id to it.name }
+        val versions = Bom.history(all, key)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        val today = Bom.dayOf(Cloud.now(this))
+        val inForce = Bom.activeOn(all.filter { it.key == key }, today).firstOrNull()?.version
+        versions.forEachIndexed { i, v ->
+            val before = versions.getOrNull(i + 1)
+            box.addView(text(versionLine(v) + if (v.version == inForce) "  · " + getString(R.string.recipe_in_force) else "", Type.Role.BODY, R.color.ink, bold = true).apply { setPadding(0, dp(10), 0, 0) })
+            if (v.savedAt > 0) box.addView(text(getString(R.string.recipe_saved_at, SimpleDateFormat("d MMM yy, HH:mm", Locale.getDefault()).format(java.util.Date(v.savedAt))), Type.Role.LABEL, R.color.ink_faint))
+            if (v.changeNote.isNotBlank()) box.addView(text("“" + v.changeNote + "”", Type.Role.META, R.color.ink_soft))
+            Bom.changes(before, v, names).forEach { box.addView(text("  " + it, Type.Role.META, if (it.startsWith("−") || it == "Recipe removed") R.color.danger else R.color.ink)) }
+        }
+        AlertDialog.Builder(this).setTitle(getString(R.string.recipe_history_title, name)).setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.btn_ok, null).show()
+    }
+
+    /** Every recipe change, newest first, across all dishes and items. */
+    private fun allChanges() {
+        val all = Bom.recipes(this)
+        val names = Stock.items(this, includeOff = true).associate { it.id to it.name }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        val byKey = all.groupBy { it.key }
+        val fmt = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
+        for (v in all.sortedByDescending { it.savedAt }.take(200)) {
+            val before = byKey[v.key]?.filter { it.version < v.version }?.maxByOrNull { it.version }
+            box.addView(text(v.name.substringBefore(" · ") + "  v${v.version}", Type.Role.BODY, R.color.ink, bold = true).apply { setPadding(0, dp(10), 0, 0) })
+            box.addView(text(listOfNotNull(if (v.savedAt > 0) fmt.format(java.util.Date(v.savedAt)) else null, v.savedBy.ifBlank { null },
+                if (v.validFrom == Bom.SINCE_EVER) null else getString(R.string.recipe_from_day, shortDay(v.validFrom)), v.changeNote.ifBlank { null }).joinToString("  ·  "), Type.Role.LABEL, R.color.ink_soft))
+            box.addView(text("  " + Bom.changes(before, v, names).joinToString("\n  "), Type.Role.META, R.color.ink))
+        }
+        if (all.isEmpty()) box.addView(text(getString(R.string.recipe_none), Type.Role.BODY, R.color.ink_soft))
+        AlertDialog.Builder(this).setTitle(R.string.btn_recipe_changes).setView(ScrollView(this).apply { addView(box) }).setPositiveButton(R.string.btn_ok, null).show()
+    }
+
+    private fun shortDay(key: String): String = runCatching { SimpleDateFormat("d MMM yy", Locale.getDefault()).format(KEY.parse(key)!!) }.getOrDefault(key)
 
     /** An ingredient: a stock item (a new name makes one), how much, in which unit, and its loss. */
     private fun addLine(done: (Bom.Line) -> Unit) {
@@ -216,8 +325,10 @@ class RecipesActivity : ParchiActivity() {
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    private fun finishImport(csv: String) {
-        val r = Bom.import(this, csv)
+    private fun finishImport(csv: String) = withAuthority { by, role -> finishImport(csv, by, role) }
+
+    private fun finishImport(csv: String, by: String, role: String) {
+        val r = Bom.import(this, csv, by, role)
         AlertDialog.Builder(this).setTitle(R.string.btn_import_recipes)
             .setMessage(getString(R.string.recipes_imported, r.recipes, r.newStockItems) + (if (r.problems.isNotEmpty()) "\n\n" + r.problems.take(15).joinToString("\n") else ""))
             .setPositiveButton(R.string.btn_ok, null).show()
@@ -271,6 +382,7 @@ class RecipesActivity : ParchiActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        private val KEY = SimpleDateFormat("yyyyMMdd", Locale.US)
         private const val REQ_IMPORT = 51
         private const val REQ_EXPORT = 52
     }

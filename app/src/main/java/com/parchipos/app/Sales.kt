@@ -169,6 +169,12 @@ data class Sale(
     val total: Double get() = if (serviceChargePct > 0) Protocol.rupees(totals.total) else maxOf(0.0, subtotal - discount)
     /** The service charge with its tax, as the bill prints it (prices include tax). */
     val serviceCharge: Double get() = if (serviceChargePct > 0) Protocol.rupees(totals.serviceChargeShown(true)) else 0.0
+    /**
+     * What the platform owes for a Swiggy / Zomato order before its fees: the food
+     * and the packing charge it collected (packing is outside [total], the food sale).
+     * Any other bill: its total.
+     */
+    val due: Double get() = if (online) total + packing else total
     /** A table bill printed but not paid yet: in the day's sales, in no payment. */
     val unsettled: Boolean get() = payment.isEmpty()
     /** On the customer's account rather than paid at the counter; see [Ledger]. */

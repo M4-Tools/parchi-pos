@@ -165,7 +165,8 @@ class SalesActivity : ParchiActivity() {
         renderPayTiles(listOf(
             getString(R.string.pay_cash) to cash, getString(R.string.pay_upi) to upi,
         ) + (if (credit > 0) listOf(getString(R.string.pay_credit) to credit) else emptyList())
-          + (if (online.isNotEmpty()) listOf(getString(R.string.pay_tile_online) to online.sumOf { it.total }) else emptyList())
+          // What the platforms owe: the food and the packing they collected for it.
+          + (if (online.isNotEmpty()) listOf(getString(R.string.pay_tile_online) to online.sumOf { it.due }) else emptyList())
           + (if (unsettled.isNotEmpty()) listOf(getString(R.string.pay_tile_unsettled) to unsettled.sumOf { it.total }) else emptyList()))
         dayCount.text = resources.getQuantityString(R.plurals.n_bills, live.size, live.size) + if (voided > 0) " · " + getString(R.string.day_voided, voided) else ""
         val rs: (Double) -> String = { MainActivity.rs(it) }
@@ -177,7 +178,8 @@ class SalesActivity : ParchiActivity() {
                 if (spent.count > 0) Row(getString(R.string.sum_after_expenses), rs(live.sumOf { it.total } - spent.all), strong = true) else null,
             ),
             Summary.byType(live).map { (t, n, amt) -> Row(getString(R.string.sum_type, OrderType.label(this, t), n), rs(amt)) },
-            online.groupBy { it.channel }.map { (ch, l) -> Row(getString(R.string.sum_platform, Channels.label(this, ch)), rs(l.sumOf { it.total })) } +
+            online.groupBy { it.channel }.map { (ch, l) -> Row(getString(R.string.sum_platform, Channels.label(this, ch)),
+                l.sumOf { it.packing }.let { pk -> if (pk > 0) getString(R.string.sum_platform_packing, rs(l.sumOf { it.due }), rs(pk)) else rs(l.sumOf { it.total }) }) } +
                 listOfNotNull(
                     live.sumOf { it.serviceCharge }.takeIf { it > 0 }?.let { Row(getString(R.string.sum_service_charge), rs(it)) },
                     discount.takeIf { it > 0 }?.let { Row(getString(R.string.sum_discounts), rs(it)) },

@@ -33,6 +33,8 @@ object Bom {
     const val PRODUCTION = "production"
     const val MENU = "MENU"
     const val STOCK = "STOCK"
+    /** The start date of a recipe saved before versions existed: in force for every day. */
+    const val SINCE_EVER = "00000000"
 
     data class Line(val stockId: String, val qty: Double, val unit: String, val lossPct: Double = 0.0)
 
@@ -50,7 +52,22 @@ object Bom {
         val yieldQty: Double,
         val lines: List<Line>,
         val notes: String = "",
-    )
+        /** 1, 2, 3…: each save of this dish's (or item's) recipe is a new version; old ones are kept. */
+        val version: Int = 1,
+        /** The first day (yyyyMMdd) this version is used; bills before it keep the version then in force. */
+        val validFrom: String = SINCE_EVER,
+        val savedAt: Long = 0,
+        /** Who saved it (the owner's or manager's name from their PIN), and their role. */
+        val savedBy: String = "",
+        val savedRole: String = "",
+        /** What changed, in the saver's words. */
+        val changeNote: String = "",
+    ) {
+        /** The recipe this is a version of: one per dish and size, one per semi-finished item. */
+        val key: String get() = recipeId(target, itemId, variant, stockId)
+        /** A version with no lines ends the recipe from its date. */
+        val removed: Boolean get() = lines.isEmpty()
+    }
 
     data class Batch(
         val id: String,
@@ -83,7 +100,26 @@ object Bom {
 
     // ── reading ─────────────────────────────────────────────────────────
 
+    /** Every version of every recipe. Use [activeOn] for the ones in force on a day. */
     fun recipes(c: Context): List<Recipe> = Store.records(c, RECIPE).mapNotNull(::recipeFrom)
+
+    /**
+     * The recipes in force on [day]: of each recipe, the version with the latest start
+     * on or before it (the higher version when two start the same day); a removal
+     * leaves none. Lists already reduced pass through unchanged.
+     */
+    fun activeOn(all: List<Recipe>, day: String): List<Recipe> =
+        all.groupBy { it.key }.mapNotNull { (_, vs) -> vs.filter { it.validFrom <= day }.maxWithOrNull(compareBy<Recipe> { it.validFrom }.thenBy { it.version }) }
+            .filter { !it.removed }
+
+    /** The recipes in force today. */
+    fun current(c: Context): List<Recipe> = activeOn(recipes(c), dayOf(Cloud.now(c)))
+
+    /** The newest version of each recipe, a dated change still to come included: what the editor starts from. */
+    fun latest(all: List<Recipe>, key: String): Recipe? = all.filter { it.key == key }.maxWithOrNull(compareBy<Recipe> { it.version })
+
+    /** One recipe's versions, newest first. */
+    fun history(all: List<Recipe>, key: String): List<Recipe> = all.filter { it.key == key }.sortedByDescending { it.version }
 
     fun batches(c: Context): List<Batch> = Store.records(c, PRODUCTION).mapNotNull(::batchFrom).sortedBy { it.time }
 
@@ -138,14 +174,44 @@ object Bom {
     fun recipeId(target: String, itemId: String?, variant: String?, stockId: String?): String =
         if (target == MENU) "rcp_m_${itemId}_${variant ?: "*"}" else "rcp_s_$stockId"
 
-    fun saveRecipe(c: Context, r: Recipe): Recipe {
-        val rec = r.copy(id = recipeId(r.target, r.itemId, r.variant, r.stockId))
+    /**
+     * Saves [r] as the next version of its recipe, in force from [validFrom]
+     * (yyyyMMdd; today when null). Earlier versions stay, and every day before
+     * it keeps using the one that was in force. [by] and [role] say who saved it.
+     */
+    fun saveRecipe(c: Context, r: Recipe, validFrom: String? = null, by: String = "", role: String = "", note: String = ""): Recipe {
+        val key = recipeId(r.target, r.itemId, r.variant, r.stockId)
+        val versions = recipes(c).filter { it.key == key }
+        val n = (versions.maxOfOrNull { it.version } ?: 0) + 1
+        val rec = r.copy(id = if (n == 1) key else "${key}_v$n", version = n, validFrom = validFrom ?: dayOf(Cloud.now(c)),
+            savedAt = Cloud.now(c), savedBy = by.take(60), savedRole = role, changeNote = note.trim().take(200))
         save(c, RECIPE, rec.id, recipeJson(rec))
         return rec
     }
 
-    fun deleteRecipe(c: Context, id: String) {
-        Store.record(c, RECIPE, id)?.let { Store.saveRecord(c, it.copy(deleted = true, updatedAt = Cloud.now(c), dirty = false)) }
+    /** Ends a recipe from [validFrom]: a version with no ingredients, so the days before keep theirs. */
+    fun removeRecipe(c: Context, r: Recipe, validFrom: String? = null, by: String = "", role: String = "", note: String = ""): Recipe =
+        saveRecipe(c, r.copy(lines = emptyList()), validFrom, by, role, note)
+
+    /** What changed between two versions, line by line, in words: "+ 20 g Butter", "Paneer 80 → 100 g", "− Cream". */
+    fun changes(before: Recipe?, after: Recipe, names: Map<String, String>): List<String> {
+        val out = ArrayList<String>()
+        if (before == null) return listOf("New recipe")
+        if (after.removed) return listOf("Recipe removed")
+        if (before.yieldQty != after.yieldQty) out += "Batch makes ${Stock.qty(before.yieldQty)} → ${Stock.qty(after.yieldQty)}"
+        val old = before.lines.associateBy { it.stockId }
+        val new = after.lines.associateBy { it.stockId }
+        for ((id, l) in new) {
+            val o = old[id]
+            val n = names[id] ?: "?"
+            when {
+                o == null -> out += "+ ${Stock.qty(l.qty)} ${l.unit} $n"
+                o.qty != l.qty || o.unit != l.unit -> out += "$n ${Stock.qty(o.qty)} ${o.unit} → ${Stock.qty(l.qty)} ${l.unit}"
+                o.lossPct != l.lossPct -> out += "$n loss ${Stock.qty(o.lossPct)}% → ${Stock.qty(l.lossPct)}%"
+            }
+        }
+        for ((id, o) in old) if (id !in new) out += "− ${names[id] ?: "?"} (${Stock.qty(o.qty)} ${o.unit})"
+        return out.ifEmpty { listOf("No change to the ingredients") }
     }
 
     /**
@@ -193,7 +259,7 @@ object Bom {
      * it is no menu item, a stock item made in batches. An ingredient not in
      * stock yet is added in the row's unit. Rows of one recipe replace it whole.
      */
-    fun import(c: Context, csv: String): ImportResult {
+    fun import(c: Context, csv: String, by: String = "", role: String = ""): ImportResult {
         val rows = csv.lines().map { it.trim() }.filter { it.isNotEmpty() }.map(::splitCsv)
         if (rows.isEmpty()) return ImportResult(0, 0, listOf("The sheet is empty"))
         val head = rows.first().map { it.trim().lowercase(Locale.ROOT) }
@@ -222,11 +288,11 @@ object Bom {
                 if (dish != null) {
                     val variant = size.ifEmpty { null }?.let { s -> dish.variants.firstOrNull { it.label.equals(s, ignoreCase = true) }?.label ?: run { problems += "$forName has no size \"$s\""; return@let null } }
                     if (size.isNotEmpty() && variant == null) continue
-                    saveRecipe(c, Recipe("", MENU, dish.id, variant, null, dish.name + (variant?.let { " ($it)" } ?: ""), 1.0, lines))
+                    saveRecipe(c, Recipe("", MENU, dish.id, variant, null, dish.name + (variant?.let { " ($it)" } ?: ""), 1.0, lines), by = by, role = role, note = "Imported from a sheet")
                 } else {
                     val semi = Stock.ensureItem(c, forName, lines.first().unit)
                     if (semi.kind != Stock.SEMI) Stock.saveItem(c, semi.id, semi.name, semi.unit, semi.uses, semi.active, Stock.SEMI, semi.reorder)
-                    saveRecipe(c, Recipe("", STOCK, null, null, semi.id, semi.name, yieldQty, lines))
+                    saveRecipe(c, Recipe("", STOCK, null, null, semi.id, semi.name, yieldQty, lines), by = by, role = role, note = "Imported from a sheet")
                 }
                 n++
             }
@@ -239,7 +305,7 @@ object Bom {
         val items = Stock.items(c, includeOff = true).associateBy { it.id }
         val menu = Menu.all(c).associateBy { it.id }
         val sb = StringBuilder("recipe_for,size,yield,ingredient,qty,unit,loss_pct\n")
-        for (r in recipes(c).sortedBy { it.name.lowercase(Locale.ROOT) }) for (l in r.lines) {
+        for (r in current(c).sortedBy { it.name.lowercase(Locale.ROOT) }) for (l in r.lines) {
             val forName = if (r.target == MENU) menu[r.itemId]?.name ?: r.name.substringBefore(" (") else items[r.stockId]?.name ?: r.name
             sb.append(listOf(forName, r.variant ?: "", Stock.qty(r.yieldQty), items[l.stockId]?.name ?: "?", Stock.qty(l.qty), l.unit, if (l.lossPct > 0) Stock.qty(l.lossPct) else "")
                 .joinToString(",") { Sales.csvCell(it) }).append('\n')
@@ -272,6 +338,7 @@ object Bom {
 
     private fun recipeJson(r: Recipe) = JSONObject().put("target", r.target).put("itemId", r.itemId ?: JSONObject.NULL).put("variant", r.variant ?: JSONObject.NULL)
         .put("stockId", r.stockId ?: JSONObject.NULL).put("name", r.name).put("yield", r.yieldQty).put("notes", r.notes)
+        .put("version", r.version).put("validFrom", r.validFrom).put("savedAt", r.savedAt).put("savedBy", r.savedBy).put("savedRole", r.savedRole).put("changeNote", r.changeNote)
         .put("lines", JSONArray().apply { r.lines.forEach { put(JSONObject().put("stockId", it.stockId).put("qty", it.qty).put("unit", it.unit).put("lossPct", it.lossPct)) } })
 
     private fun recipeFrom(r: Store.Rec): Recipe? {
@@ -281,7 +348,8 @@ object Bom {
         return Recipe(r.id, d.optString("target", MENU), d.optStringOrNull("itemId"), d.optStringOrNull("variant"), d.optStringOrNull("stockId"),
             d.optString("name"), d.optDouble("yield", 1.0).takeIf { !it.isNaN() && it > 0 } ?: 1.0,
             (0 until arr.length()).mapNotNull { k -> arr.optJSONObject(k)?.let { Line(it.optString("stockId"), it.optDouble("qty", 0.0), it.optString("unit", "pcs"), it.optDouble("lossPct", 0.0).takeIf { x -> !x.isNaN() } ?: 0.0) } },
-            d.optString("notes"))
+            d.optString("notes"), d.optInt("version", 1), d.optString("validFrom", SINCE_EVER).ifEmpty { SINCE_EVER },
+            d.optLong("savedAt", r.updatedAt), d.optString("savedBy"), d.optString("savedRole"), d.optString("changeNote"))
     }
 
     private fun batchJson(b: Batch) = JSONObject().put("number", b.number).put("day", b.day).put("time", b.time).put("stockId", b.stockId).put("recipeId", b.recipeId)

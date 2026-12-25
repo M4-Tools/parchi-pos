@@ -175,7 +175,7 @@ class StockActivity : ParchiActivity() {
         box.addView(text((if (r.produced != 0.0 || r.usedInProduction != 0.0) getString(R.string.stock_sum_production, Stock.qty(r.opening), Stock.qty(r.purchased), Stock.qty(r.produced), Stock.qty(r.sold), Stock.qty(r.wasted), Stock.qty(r.usedInProduction), Stock.qty(r.expected))
             else getString(R.string.stock_sum, Stock.qty(r.opening), Stock.qty(r.purchased), Stock.qty(r.sold), Stock.qty(r.wasted), Stock.qty(r.expected))) +
             (r.counted?.let { "   ·   " + getString(R.string.stock_counted, Stock.qty(it)) } ?: ""), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(4), 0, 0) })
-        val linked = r.item.uses.isNotEmpty() || Bom.recipes(this).any { rc -> rc.lines.any { it.stockId == r.item.id } }
+        val linked = r.item.uses.isNotEmpty() || Bom.current(this).any { rc -> rc.lines.any { it.stockId == r.item.id } }
         box.addView(text(from + if (!linked && r.item.kind == Stock.RAW) "   ·   " + getString(R.string.stock_no_uses) else "", Type.Role.LABEL, R.color.ink_faint))
         return box.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) } }
     }
@@ -233,7 +233,7 @@ class StockActivity : ParchiActivity() {
      * batches, and how much good output came out; spoiled output is noted, never stocked.
      */
     private fun produce() {
-        val recipes = Bom.recipes(this).filter { it.target == Bom.STOCK }
+        val recipes = Bom.activeOn(Bom.recipes(this), dayKey).filter { it.target == Bom.STOCK }
         val items = Stock.items(this, includeOff = true).associateBy { it.id }
         val ready = recipes.filter { it.lines.isNotEmpty() && items[it.stockId]?.active == true }
         if (ready.isEmpty()) {
@@ -263,7 +263,16 @@ class StockActivity : ParchiActivity() {
                 }
             })
             showNeeds()
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); listOf<View>(count, made, spoiled, why, needs).forEach { addView(it) } }
+            // Each box keeps its label above it, so the form still reads once numbers are in.
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+                listOf(getString(R.string.label_batches) to count, getString(R.string.label_produced, unit) to made,
+                    getString(R.string.label_spoiled, unit) to spoiled, getString(R.string.label_spoiled_reason) to why).forEach { (label, field) ->
+                    addView(text(label, Type.Role.LABEL, R.color.ink_soft).apply { setPadding(0, dp(8), 0, 0) })
+                    addView(field)
+                }
+                addView(needs.apply { setPadding(0, dp(10), 0, 0) })
+            }
             val d = AlertDialog.Builder(this).setTitle(getString(R.string.production_title, r.name, dayLabel.text)).setView(ScrollView(this).apply { addView(box) })
                 .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null).create()
             d.show()
