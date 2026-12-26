@@ -88,11 +88,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          {
+            # What changed, when release-notes/ has a file for this tag.
+            NOTES="release-notes/${GITHUB_REF_NAME}.md"
+            if [ -f "$NOTES" ]; then cat "$NOTES"; echo; fi
+            echo "Install on the phone that will run the till. It must be on the same Wi-Fi as the printer."
+            echo
+            echo "Direct download (always the newest release):"
+            echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/parchi-pos.apk"
+          } > notes.md
           gh release create "${GITHUB_REF_NAME}" \
             out/parchi-pos.apk \
             out/parchi-pos.apk.sha256 \
             --title "${GITHUB_REF_NAME}" \
-            --notes "Install on the phone that will run the till. It must be on the same Wi-Fi as the printer.
-
-          Direct download (always the newest release):
-          https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/parchi-pos.apk"
+            --notes-file notes.md
