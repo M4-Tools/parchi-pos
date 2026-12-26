@@ -4,11 +4,11 @@
 # manifest — if R8 ever renamed one, the failure would be an app that installs
 # and then does nothing.
 -keep class com.parchipos.app.MainActivity { *; }
--keep class com.parchipos.app.MenuActivity { *; }
--keep class com.parchipos.app.SalesActivity { *; }
--keep class com.parchipos.app.SettingsActivity { *; }
--keep class com.parchipos.app.LedgerActivity { *; }
--keep class com.parchipos.app.CloudActivity { *; }
+-keep class com.parchipos.app.menu.MenuActivity { *; }
+-keep class com.parchipos.app.sales.SalesActivity { *; }
+-keep class com.parchipos.app.settings.SettingsActivity { *; }
+-keep class com.parchipos.app.customers.LedgerActivity { *; }
+-keep class com.parchipos.app.sync.CloudActivity { *; }
 -keep class com.parchipos.app.ParchiApp { *; }
 -keep class com.parchipos.app.SyncJob { *; }
 

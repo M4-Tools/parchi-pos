@@ -11,6 +11,11 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import com.parchipos.app.access.Manager
+import com.parchipos.app.data.Store
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.sync.Live
+import com.parchipos.app.sync.SyncEngine
 import kotlin.concurrent.thread
 
 /**

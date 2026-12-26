@@ -1,6 +1,15 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.sales.Reports
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.SaleLine
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.stock.Bom
+import com.parchipos.app.stock.Stock
+import com.parchipos.app.tables.Kds
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals

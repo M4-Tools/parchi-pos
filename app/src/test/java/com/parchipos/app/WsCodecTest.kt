@@ -1,5 +1,6 @@
 package com.parchipos.app
 
+import com.parchipos.app.sync.WsCodec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

@@ -30,6 +30,7 @@
             empty the cart mid-order. The screen reflows its grid itself.
             adjustResize keeps the Print button above the keyboard while a
             customer name is typed.
+            Keep this class name: a home-screen icon on a shop's phone points at it.
         -->
         <activity
             android:name=".MainActivity"
@@ -44,94 +45,94 @@
 
         <!-- The app lock: shown over whichever screen was open; Back leaves the app. -->
         <activity
-            android:name=".LockActivity"
+            android:name=".access.LockActivity"
             android:exported="false"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <activity
-            android:name=".MenuActivity"
+            android:name=".menu.MenuActivity"
             android:exported="false"
             android:label="@string/title_menu" />
 
         <!-- Dine-in: the tables grid and one party's order. -->
         <activity
-            android:name=".TablesActivity"
+            android:name=".tables.TablesActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/title_tables" />
 
         <activity
-            android:name=".OrderActivity"
+            android:name=".tables.OrderActivity"
             android:exported="false"
             android:label="@string/title_tables" />
 
         <activity
-            android:name=".SalesActivity"
+            android:name=".sales.SalesActivity"
             android:exported="false"
             android:label="@string/title_sales" />
 
         <activity
-            android:name=".StockActivity"
+            android:name=".stock.StockActivity"
             android:exported="false"
             android:label="@string/title_stock" />
 
         <activity
-            android:name=".MaterialsActivity"
+            android:name=".stock.MaterialsActivity"
             android:exported="false"
             android:label="@string/title_materials" />
 
         <activity
-            android:name=".SuppliersActivity"
+            android:name=".stock.SuppliersActivity"
             android:exported="false"
             android:label="@string/title_suppliers" />
 
         <activity
-            android:name=".RecipesActivity"
+            android:name=".stock.RecipesActivity"
             android:exported="false"
             android:label="@string/title_recipes" />
 
         <activity
-            android:name=".ReportsActivity"
+            android:name=".sales.ReportsActivity"
             android:exported="false"
             android:label="@string/title_reports" />
 
         <activity
-            android:name=".KitchenActivity"
+            android:name=".tables.KitchenActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/title_kitchen" />
 
         <activity
-            android:name=".CustomersActivity"
+            android:name=".customers.CustomersActivity"
             android:exported="false"
             android:label="@string/title_customers" />
 
         <activity
-            android:name=".LedgerActivity"
+            android:name=".customers.LedgerActivity"
             android:exported="false"
             android:label="@string/title_ledger" />
 
         <activity
-            android:name=".PayoutsActivity"
+            android:name=".sales.PayoutsActivity"
             android:exported="false"
             android:label="@string/title_payouts"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <activity
-            android:name=".CloudActivity"
+            android:name=".sync.CloudActivity"
             android:exported="false"
             android:label="@string/title_cloud"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
-        <!-- Sends waiting bills when the phone gets network, with the app closed. -->
+        <!-- Sends waiting bills when the phone gets network, with the app closed. Keep this class name: Android holds waiting jobs under it across an update. -->
         <service
             android:name=".SyncJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <activity
-            android:name=".SettingsActivity"
+            android:name=".settings.SettingsActivity"
             android:exported="false"
             android:label="@string/title_settings"
             android:windowSoftInputMode="adjustResize|stateHidden" />

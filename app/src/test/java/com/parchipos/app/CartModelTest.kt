@@ -1,6 +1,12 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.access.Rules
+import com.parchipos.app.menu.MenuItem
+import com.parchipos.app.sales.Payouts
+import com.parchipos.app.sales.SPLIT
+import com.parchipos.app.till.Cart
+import com.parchipos.app.till.OrderType
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

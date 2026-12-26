@@ -9,6 +9,17 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.menu.MenuItem
+import com.parchipos.app.printing.Kot
+import com.parchipos.app.stock.Bom
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.sync.CloudApi
+import com.parchipos.app.tables.Kds
+import com.parchipos.app.tables.OrderActivity
+import com.parchipos.app.tables.Tables
+import com.parchipos.app.tables.TablesActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After

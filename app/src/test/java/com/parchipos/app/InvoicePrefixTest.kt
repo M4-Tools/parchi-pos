@@ -1,6 +1,9 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.data.Store
+import com.parchipos.app.settings.Prefs
+import com.parchipos.app.sync.Cloud
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals

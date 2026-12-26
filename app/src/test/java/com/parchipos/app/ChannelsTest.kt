@@ -6,6 +6,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.sales.Expenses
+import com.parchipos.app.sales.ONLINE
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.sales.SalesActivity
+import com.parchipos.app.sales.Summary
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.sync.CloudApi
+import com.parchipos.app.till.Channels
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After

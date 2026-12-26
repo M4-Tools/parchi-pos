@@ -1,6 +1,25 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.access.AppLock
+import com.parchipos.app.access.Manager
+import com.parchipos.app.access.Pin
+import com.parchipos.app.access.Rules
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.printing.Logo
+import com.parchipos.app.sales.ApprovalNote
+import com.parchipos.app.sales.Payouts
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.SaleLine
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.settings.Prefs
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.sync.CloudSetup
+import com.parchipos.app.sync.Customers
+import com.parchipos.app.sync.Shared
+import com.parchipos.app.sync.SyncEngine
+import com.parchipos.app.till.Offers
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After

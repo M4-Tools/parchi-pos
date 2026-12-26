@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Looper
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.menu.MenuItem
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before

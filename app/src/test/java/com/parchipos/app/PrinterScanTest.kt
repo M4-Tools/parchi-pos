@@ -1,5 +1,6 @@
 package com.parchipos.app
 
+import com.parchipos.app.printing.PrinterScan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
