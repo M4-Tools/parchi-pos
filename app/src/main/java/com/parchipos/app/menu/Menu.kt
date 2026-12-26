@@ -471,7 +471,7 @@ object Menu {
         Butter Masala Sweet Corn, 40, Sweet Corn
         Chili Garlic Sweet Corn, 60, Sweet Corn
         Cheese & Corn Balls, Half 90 / Full 180, Cheese Balls
-        Cheese Ball (Single), 20, Cheese Balls
+        Cheese Ball, 20, Cheese Balls
         Crispy Cheese Veggies Roll, 100, Rolls
         Crispy Platter, 100, Rolls
         Mini Samosa Platter, 80, Rolls
