@@ -35,13 +35,11 @@ class RecipesActivity : ParchiActivity() {
         super.onCreate(savedInstanceState)
         val pad = resources.getDimensionPixelSize(R.dimen.side_padding)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)); setPadding(pad, dp(12), pad, 0) }
-        root.addView(TextView(this).apply { text = getString(R.string.title_recipes); textSize = 26f; typeface = Fonts.display(this@RecipesActivity); setTextColor(getColor(R.color.ink)) })
+        root.addView(Ui.header(this, getString(R.string.title_recipes)))
         root.addView(text(getString(R.string.recipes_intro), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(4), 0, dp(4)) })
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(button(getString(R.string.btn_import_recipes)) { importCsv() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        buttons.addView(button(getString(R.string.btn_export_recipes)) { export(Bom.toCsv(this), "recipes.csv") }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
-        root.addView(buttons)
-        root.addView(button(getString(R.string.btn_recipe_changes)) { allChanges() }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(6) })
+        root.addView(Ui.row(this, Ui.button(this, getString(R.string.btn_import_recipes)) { importCsv() },
+            Ui.button(this, getString(R.string.btn_export_recipes)) { export(Bom.toCsv(this), "recipes.csv") }), Ui.fullWidth(this))
+        root.addView(Ui.button(this, getString(R.string.btn_recipe_changes)) { allChanges() }, Ui.fullWidth(this, top = 6))
         search = EditText(this, null, 0, R.style.Field).apply {
             hint = getString(R.string.hint_search_menu)
             addTextChangedListener(object : TextWatcher {
@@ -78,7 +76,7 @@ class RecipesActivity : ParchiActivity() {
                 editRecipe(Bom.latest(all, Bom.recipeKey(Bom.STOCK, null, null, s.id)) ?: Bom.Recipe("", Bom.STOCK, null, null, s.id, s.name, 1.0, emptyList()))
             })
         }
-        list.addView(button("+ " + getString(R.string.recipe_new_semi)) { newSemi() }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(8) } })
+        list.addView(Ui.button(this, "+ " + getString(R.string.recipe_new_semi)) { newSemi() }, Ui.fullWidth(this, top = 8))
 
         list.addView(heading(getString(R.string.recipes_menu_heading)))
         val menu = Menu.all(this).filter { q.isEmpty() || it.name.lowercase(Locale.ROOT).contains(q) || it.category.lowercase(Locale.ROOT).contains(q) }
@@ -118,7 +116,7 @@ class RecipesActivity : ParchiActivity() {
         var unit = "kg"
         val unitBtn = Button(this).apply { isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary); text = getString(R.string.stock_unit, unit) }
         unitBtn.setOnClickListener { AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, i -> unit = Stock.UNITS[i]; unitBtn.text = getString(R.string.stock_unit, unit) }.show() }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); addView(name); addView(unitBtn) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); Ui.addField(this, getString(R.string.label_material_name), name); addView(unitBtn) }
         AlertDialog.Builder(this).setTitle(R.string.recipe_new_semi).setView(box)
             .setPositiveButton(R.string.btn_ok) { _, _ ->
                 val n = name.text.toString().trim().ifEmpty { return@setPositiveButton }
@@ -150,21 +148,19 @@ class RecipesActivity : ParchiActivity() {
             rows.removeAllViews()
             if (lines.isEmpty()) rows.addView(text(getString(R.string.recipe_no_lines), Type.Role.META, R.color.ink_faint).apply { setPadding(0, dp(8), 0, dp(4)) })
             lines.forEachIndexed { i, l ->
-                rows.addView(text("${Stock.qty(l.qty)} ${l.unit}  ${items[l.stockId]?.name ?: Stock.items(this).firstOrNull { it.id == l.stockId }?.name ?: "?"}" +
-                    (if (l.lossPct > 0) "  · ${Stock.qty(l.lossPct)}% loss" else "") + "   ✕", Type.Role.BODY, R.color.ink).apply {
-                    setPadding(0, dp(8), 0, dp(8)); setBackgroundResource(R.drawable.row_bg_plain)
-                    setOnClickListener { lines.removeAt(i); show() }
-                })
+                val name = items[l.stockId]?.name ?: Stock.items(this).firstOrNull { it.id == l.stockId }?.name ?: "?"
+                rows.addView(Ui.removable(this, "${Stock.qty(l.qty)} ${l.unit}  $name" + (if (l.lossPct > 0) "  · ${Stock.qty(l.lossPct)}% loss" else ""), name) { lines.removeAt(i); show() })
             }
         }
         show()
         box.addView(rows)
-        box.addView(button(getString(R.string.recipe_add_line)) { addLine { lines.add(it); show() } })
+        box.addView(Ui.button(this, getString(R.string.recipe_add_line)) { addLine { lines.add(it); show() } })
         val d = AlertDialog.Builder(this).setTitle(r.name).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null)
             .apply { if (r.id.isNotEmpty() && !r.removed) setNeutralButton(R.string.recipe_delete, null) }
             .create()
         d.show()
+        Ui.danger(d)
         d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
             confirmChange(getString(R.string.recipe_remove_title, r.name)) { from, note, by, role ->
                 Bom.removeRecipe(this, r, from, by, role, note)
@@ -210,12 +206,12 @@ class RecipesActivity : ParchiActivity() {
             android.app.DatePickerDialog(this, { _, y, m, dd -> cal.set(y, m, dd); from = KEY.format(cal.time); showFrom() },
                 cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
         }
-        val note = EditText(this).apply { hint = getString(R.string.hint_change_note); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+        val note = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
             addView(text(getString(R.string.recipe_effective_help), Type.Role.META, R.color.ink_soft))
             addView(fromBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
-            addView(note)
+            Ui.addField(this, getString(R.string.hint_change_note), note)
             if (!Cloud.connected(this@RecipesActivity)) addView(text(getString(R.string.recipe_no_pins), Type.Role.LABEL, R.color.warn).apply { setPadding(0, dp(8), 0, 0) })
         }
         AlertDialog.Builder(this).setTitle(title).setView(box)
@@ -280,7 +276,7 @@ class RecipesActivity : ParchiActivity() {
     private fun addLine(done: (Bom.Line) -> Unit) {
         val stock = Stock.items(this)
         val name = AutoCompleteTextView(this).apply {
-            hint = getString(R.string.hint_stock_item); threshold = 1
+            threshold = 1
             setAdapter(ArrayAdapter(this@RecipesActivity, android.R.layout.simple_dropdown_item_1line, stock.map { it.name }))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         }
@@ -288,10 +284,11 @@ class RecipesActivity : ParchiActivity() {
         val unitBtn = Button(this).apply { isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary); text = getString(R.string.stock_unit, unit) }
         unitBtn.setOnClickListener { AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, i -> unit = Stock.UNITS[i]; unitBtn.text = getString(R.string.stock_unit, unit) }.show() }
         name.setOnItemClickListener { _, _, _, _ -> stock.firstOrNull { it.name == name.text.toString() }?.let { unit = it.unit; unitBtn.text = getString(R.string.stock_unit, unit) } }
-        val qty = EditText(this).apply { hint = getString(R.string.hint_recipe_qty); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
-        val loss = EditText(this).apply { hint = getString(R.string.hint_loss_pct); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); listOf<View>(name, qty, unitBtn, loss).forEach { addView(it) } }
-        val d = AlertDialog.Builder(this).setTitle(R.string.recipe_add_line).setView(box)
+        val qty = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val loss = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            Ui.addField(this, getString(R.string.hint_stock_item), name); Ui.addField(this, getString(R.string.hint_recipe_qty), qty); addView(unitBtn); Ui.addField(this, getString(R.string.hint_loss_pct), loss) }
+        val d = AlertDialog.Builder(this).setTitle(R.string.recipe_add_line).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_ok, null).setNegativeButton(android.R.string.cancel, null).create()
         d.show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

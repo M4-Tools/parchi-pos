@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.view.Gravity
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
@@ -26,18 +25,14 @@ class MaterialsActivity : ParchiActivity() {
 
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
-    private lateinit var filters: LinearLayout
+    private lateinit var filters: FlowRow
     private var filter = ALL
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = resources.getDimensionPixelSize(R.dimen.side_padding)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)); setPadding(pad, dp(12), pad, 0) }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(this).apply { text = getString(R.string.title_materials); textSize = 26f; typeface = Fonts.display(this@MaterialsActivity); setTextColor(getColor(R.color.ink)) },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(button("+ " + getString(R.string.material_new)) { edit(null) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
-        root.addView(head)
+        root.addView(Ui.header(this, getString(R.string.title_materials), Ui.button(this, "+ " + getString(R.string.material_new)) { edit(null) }))
         search = EditText(this, null, 0, R.style.Field).apply {
             hint = getString(R.string.hint_search_materials)
             addTextChangedListener(object : TextWatcher {
@@ -47,7 +42,7 @@ class MaterialsActivity : ParchiActivity() {
             })
         }
         root.addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
-        filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+        filters = FlowRow(this, dp(6)).apply { setPadding(0, dp(8), 0, 0) }
         root.addView(filters)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -62,13 +57,8 @@ class MaterialsActivity : ParchiActivity() {
 
     private fun render() {
         filters.removeAllViews()
-        listOf(ALL to R.string.filter_all, Stock.RAW to R.string.filter_raw, Stock.SEMI to R.string.filter_semi, LOW to R.string.filter_low, OFF to R.string.filter_off).forEachIndexed { i, (key, label) ->
-            filters.addView(Button(this).apply {
-                text = getString(label); isAllCaps = false; Type.size(this, Type.Role.LABEL); minHeight = 0; minimumHeight = 0; setPadding(dp(6), 0, dp(6), 0)
-                setBackgroundResource(if (filter == key) R.drawable.btn_primary else R.drawable.btn_secondary)
-                setTextColor(getColor(if (filter == key) R.color.on_accent else R.color.ink))
-                setOnClickListener { filter = key; render() }
-            }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { if (i > 0) marginStart = dp(4) })
+        listOf(ALL to R.string.filter_all, Stock.RAW to R.string.filter_raw, Stock.SEMI to R.string.filter_semi, LOW to R.string.filter_low, OFF to R.string.filter_off).forEach { (key, label) ->
+            filters.addView(Ui.button(this, (if (filter == key) "✓ " else "") + getString(label), primary = filter == key, minDp = 44) { filter = key; render() }, FlowRow.Params(grow = true))
         }
         list.removeAllViews()
         val q = search.text.toString().trim().lowercase(Locale.ROOT)
@@ -137,22 +127,20 @@ class MaterialsActivity : ParchiActivity() {
             kindBtn.text = getString(if (kind == Stock.SEMI) R.string.stock_kind_semi else R.string.stock_kind_raw)
             packList.removeAllViews()
             if (packs.isEmpty()) packList.addView(text(getString(R.string.material_no_packs), Type.Role.META, R.color.ink_faint))
-            packs.forEachIndexed { k, p -> packList.addView(text("${p.name}  =  ${Stock.qty(p.qty)} $unit   ✕", Type.Role.BODY, R.color.ink).apply {
-                setPadding(0, dp(6), 0, dp(6)); setBackgroundResource(R.drawable.row_bg_plain); setOnClickListener { packs.removeAt(k); show() } }) }
+            packs.forEachIndexed { k, p -> packList.addView(Ui.removable(this, "${p.name}  =  ${Stock.qty(p.qty)} $unit", p.name) { packs.removeAt(k); show() }) }
             useList.removeAllViews()
             if (uses.isNotEmpty()) {
                 useList.addView(label(getString(R.string.stock_uses_heading)))
-                uses.forEachIndexed { k, u -> useList.addView(text("${u.label} → ${Stock.qty(u.qty)} $unit   ✕", Type.Role.META, R.color.ink).apply {
-                    setPadding(0, dp(6), 0, dp(6)); setOnClickListener { uses.removeAt(k); show() } }) }
+                uses.forEachIndexed { k, u -> useList.addView(Ui.removable(this, "${u.label} → ${Stock.qty(u.qty)} $unit", u.label, Type.Role.META) { uses.removeAt(k); show() }) }
             }
         }
         unitBtn.setOnClickListener { AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, k -> unit = Stock.UNITS[k]; show() }.show() }
         kindBtn.setOnClickListener { kind = if (kind == Stock.SEMI) Stock.RAW else Stock.SEMI; show() }
-        val addPack = button(getString(R.string.material_add_pack)) {
+        val addPack = Ui.button(this, getString(R.string.material_add_pack)) {
             val pn = EditText(this).apply { hint = getString(R.string.hint_pack_name); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
-            val pq = EditText(this).apply { hint = getString(R.string.hint_pack_qty, unit); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
+            val pq = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
             AlertDialog.Builder(this).setTitle(R.string.material_add_pack)
-                .setView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); addView(label(getString(R.string.label_pack_name))); addView(pn); addView(label(getString(R.string.hint_pack_qty, unit))); addView(pq) })
+                .setView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); Ui.addField(this, getString(R.string.label_pack_name), pn); Ui.addField(this, getString(R.string.hint_pack_qty, unit), pq) })
                 .setPositiveButton(R.string.btn_ok) { _, _ ->
                     val q = pq.text.toString().trim().toDoubleOrNull()
                     if (pn.text.isNotBlank() && q != null && q > 0) { packs.add(Stock.Pack(pn.text.toString().trim().take(40), q)); show() }
@@ -175,6 +163,7 @@ class MaterialsActivity : ParchiActivity() {
         if (item != null) b.setNeutralButton(if (item.active) R.string.stock_item_off else R.string.stock_item_on, null)
         val d = b.create()
         d.show()
+        if (item?.active == true) Ui.danger(d)
         fun save(): Boolean {
             val n = name.text.toString().trim()
             if (n.isEmpty()) { name.error = getString(R.string.label_material_name); return false }
@@ -197,12 +186,7 @@ class MaterialsActivity : ParchiActivity() {
         text = t; Type.size(this, role); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; Type.size(this, Type.Role.BODY); setPadding(dp(12), 0, dp(12), 0)
-        setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { onClick() }
-    }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     companion object {
         const val EXTRA_ID = "material"

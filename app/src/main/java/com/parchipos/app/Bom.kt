@@ -262,8 +262,8 @@ object Bom {
     data class ImportResult(val recipes: Int, val newStockItems: Int, val problems: List<String>)
 
     /**
-     * Recipes from a sheet, one ingredient a row (the shape OmniPOS's BOM
-     * screen lists them in):
+     * Recipes from a sheet, one ingredient a row (the shape the
+     * portal's recipe sheet has):
      *
      *     recipe_for,size,yield,ingredient,qty,unit,loss_pct
      *     Veg Momos,Full,1,Veg momos,8,pcs,0

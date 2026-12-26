@@ -33,12 +33,11 @@ object SplitPay {
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 3, pad, 0) }
         box.addView(TextView(a).apply { text = a.getString(R.string.split_total, MainActivity.rs(total)); textSize = 15f; setTextColor(a.getColor(R.color.ink_soft)) })
         val cash = EditText(a).apply {
-            hint = a.getString(R.string.split_cash_hint)
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             textSize = 22f
             start["CASH"]?.let { setText(Sales.money(it).removeSuffix(".00")) }
         }
-        box.addView(cash)
+        Ui.addField(box, a.getString(R.string.split_cash_hint), cash)
         val upi = TextView(a).apply { textSize = 17f; setTextColor(a.getColor(R.color.ink)) }
         box.addView(upi)
         fun refresh() {

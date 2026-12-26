@@ -134,4 +134,12 @@
         <item quantity="one">%d material</item>
         <item quantity="other">%d materials</item>
     </plurals>
+    <plurals name="suppliers_total">
+        <item quantity="one">%1$s owed to %2$d supplier</item>
+        <item quantity="other">%1$s owed to %2$d suppliers</item>
+    </plurals>
+    <plurals name="held_orders">
+        <item quantity="one">%1$d order on hold: open</item>
+        <item quantity="other">%1$d orders on hold: open</item>
+    </plurals>
 </resources>

@@ -18,6 +18,49 @@
             style="@style/PageTitle"
             android:text="@string/title_sales" />
 
+        <!-- Where to go from here. The kitchen first: it is wanted mid-rush. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnKitchen"
+                style="@style/PayButton"
+                android:layout_height="match_parent"
+                android:text="@string/btn_kitchen" />
+
+            <Button
+                android:id="@+id/btnReports"
+                style="@style/PayButton"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_reports" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="14dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStock"
+                style="@style/PayButton"
+                android:layout_height="match_parent"
+                android:text="@string/btn_stock" />
+
+            <Button
+                android:id="@+id/btnCustomers"
+                style="@style/PayButton"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:text="@string/btn_customers" />
+        </LinearLayout>
+
         <!-- ── Day ────────────────────────────────────────────── -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -173,7 +216,7 @@
                 android:text="@string/btn_add_expense" />
         </LinearLayout>
 
-        <!-- ── Wastage: what was thrown away today and why. The BOM costs it. ── -->
+        <!-- ── Wastage: what was thrown away today and why. Its recipe costs it. ── -->
         <LinearLayout
             android:id="@+id/wastageCard"
             android:layout_width="match_parent"
@@ -229,44 +272,6 @@
                 android:layout_weight="0"
                 android:layout_marginTop="8dp"
                 android:text="@string/btn_export_wastage" />
-        </LinearLayout>
-
-        <!-- ── Stock (opening, purchases, sales, wastage, closing count, variance) and the customer list. ── -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnStock"
-                style="@style/PayButton"
-                android:text="@string/btn_stock" />
-
-            <Button
-                android:id="@+id/btnCustomers"
-                style="@style/PayButton"
-                android:layout_marginStart="8dp"
-                android:text="@string/btn_customers" />
-        </LinearLayout>
-
-        <!-- Reports to download, and the kitchen's KOT timers. -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnReports"
-                style="@style/PayButton"
-                android:text="@string/btn_reports" />
-
-            <Button
-                android:id="@+id/btnKitchen"
-                style="@style/PayButton"
-                android:layout_marginStart="8dp"
-                android:text="@string/btn_kitchen" />
         </LinearLayout>
 
         <!-- Items sold: name, how many, and what they came to (SalesActivity.renderItems). -->

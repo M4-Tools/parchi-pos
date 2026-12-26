@@ -13,8 +13,7 @@
     <color name="field_fill">#FFFDF8</color>  <!-- sheet-2 -->
     <color name="ink">#1D1914</color>
     <color name="ink_soft">#4A4239</color>    <!-- ink-2 -->
-    <color name="ink_faint">#7B7164</color>   <!-- ink-3 -->
-    <color name="ink_hint">#A69C8E</color>    <!-- ink-4 -->
+    <color name="ink_faint">#696054</color>   <!-- ink-3: the faintest that may carry words, placeholders too (4.5:1) -->
     <color name="line">#DDD4C4</color>        <!-- rule -->
     <color name="line_strong">#C9BDA9</color> <!-- rule-2 -->
 

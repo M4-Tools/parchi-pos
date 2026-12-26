@@ -1,6 +1,7 @@
 package com.parchipos.app
 
 import android.app.AlertDialog
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -11,6 +12,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Space
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -24,7 +26,10 @@ import java.util.Locale
  */
 class KitchenActivity : ParchiActivity() {
 
+    private lateinit var root: LinearLayout
     private lateinit var list: LinearLayout
+    /** Cards side by side: one on a phone, more on a tablet. */
+    private var columns = 1
     private lateinit var summary: TextView
     private lateinit var tabOpen: Button
     private lateinit var tabDone: Button
@@ -43,29 +48,35 @@ class KitchenActivity : ParchiActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pad = resources.getDimensionPixelSize(R.dimen.side_padding)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)); setPadding(pad, dp(12), pad, 0) }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(this).apply { text = getString(R.string.title_kitchen); textSize = 26f; typeface = Fonts.display(this@KitchenActivity); setTextColor(getColor(R.color.ink)) },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(Button(this).apply {
-            isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary); setTextColor(getColor(R.color.ink)); Type.size(this, Type.Role.BODY)
-            text = getString(R.string.kds_target, Kds.target(this@KitchenActivity))
-            setOnClickListener { askTarget(this) }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
-        root.addView(head)
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)) }
+        val target = Ui.button(this, getString(R.string.kds_target, Kds.target(this)))
+        target.setOnClickListener { askTarget(target) }
+        root.addView(Ui.header(this, getString(R.string.title_kitchen), target))
         summary = TextView(this).apply { Type.size(this, Type.Role.META); setTextColor(getColor(R.color.ink_soft)); setPadding(0, dp(4), 0, dp(6)) }
         root.addView(summary)
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        tabOpen = tab { showDone = false; render() }
-        tabDone = tab { showDone = true; render() }
-        tabs.addView(tabOpen, LinearLayout.LayoutParams(0, dp(44), 1f))
-        tabs.addView(tabDone, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(8) })
-        root.addView(tabs)
+        tabOpen = Ui.button(this, "") { showDone = false; render() }
+        tabDone = Ui.button(this, "") { showDone = true; render() }
+        root.addView(Ui.row(this, tabOpen, tabDone), Ui.fullWidth(this))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        layoutPage()
         setContentView(root)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** A tablet on the kitchen wall is all cards: only a small margin, and as many columns as fit. */
+    private fun layoutPage() {
+        val w = resources.configuration.screenWidthDp
+        val pad = if (w >= 600) dp(20) else resources.getDimensionPixelSize(R.dimen.side_padding)
+        root.setPadding(pad, dp(12), pad, 0)
+        columns = ((w - 40) / CARD_DP).coerceIn(1, 4)
+    }
+
+    /** Turned, or a fold opened: the manifest keeps the screen, so the cards are laid out again here. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        layoutPage()
+        render()
     }
 
     override fun onResume() {
@@ -93,8 +104,7 @@ class KitchenActivity : ParchiActivity() {
         summary.text = getString(R.string.kds_summary, open.size, done.size, avg?.let { Stock.qty(Math.round(it * 10) / 10.0) } ?: "–", late)
         fun styleTab(b: Button, on: Boolean, label: String) {
             b.text = (if (on) "✓ " else "") + label
-            b.setBackgroundResource(if (on) R.drawable.btn_primary else R.drawable.btn_secondary)
-            b.setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
+            Ui.choose(b, on)
         }
         styleTab(tabOpen, !showDone, getString(R.string.kds_open, open.size))
         styleTab(tabDone, showDone, getString(R.string.kds_done, done.size))
@@ -103,7 +113,15 @@ class KitchenActivity : ParchiActivity() {
             text = getString(if (showDone) R.string.kds_none_done else R.string.kds_none_open)
             Type.size(this, Type.Role.TITLE); setTextColor(getColor(R.color.ink_soft)); setPadding(0, dp(24), 0, 0)
         })
-        for (t in shown) list.addView(card(t, now, target))
+        // Oldest first, read along each row.
+        for (group in shown.chunked(columns)) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+            for (i in 0 until columns) {
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(10) }
+                row.addView(group.getOrNull(i)?.let { card(it, now, target) } ?: Space(this), lp)
+            }
+            list.addView(row, Ui.fullWidth(this, top = 10))
+        }
     }
 
     private fun card(t: Kds.Ticket, now: Long, target: Int): LinearLayout {
@@ -119,7 +137,6 @@ class KitchenActivity : ParchiActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
             setBackgroundResource(bg)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(text(t.label, 20f, R.color.ink, bold = true).apply { typeface = Fonts.display(this@KitchenActivity) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -130,19 +147,14 @@ class KitchenActivity : ParchiActivity() {
             t.startedAt?.let { getString(R.string.kds_started, hm.format(Date(it))) }, t.readyAt?.let { getString(R.string.kds_ready_at, hm.format(Date(it))) }).joinToString("  ·  "), 13f, R.color.ink_soft))
         for ((name, qty) in t.lines) box.addView(text("$qty × $name", 17f, R.color.ink, bold = true).apply { setPadding(0, dp(4), 0, 0) })
         if (t.remark.isNotBlank()) box.addView(text(getString(R.string.kds_remark, t.remark), 15f, R.color.danger, bold = true).apply { setPadding(0, dp(4), 0, 0) })
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
-        fun act(label: String, primary: Boolean, to: String) = actions.addView(Button(this).apply {
-            text = label; isAllCaps = false; Type.size(this, Type.Role.TITLE)
-            setBackgroundResource(if (primary) R.drawable.btn_primary else R.drawable.btn_secondary)
-            setTextColor(getColor(if (primary) R.color.on_accent else R.color.ink))
-            setOnClickListener { Kds.setStatus(this@KitchenActivity, t, to); render() }
-        }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { if (actions.childCount > 0) marginStart = dp(8) })
-        when (t.status) {
-            Kds.PENDING -> { act(getString(R.string.kds_start), false, Kds.PREPARING); act(getString(R.string.kds_ready), true, Kds.READY) }
-            Kds.PREPARING -> act(getString(R.string.kds_ready), true, Kds.READY)
-            else -> act(getString(R.string.kds_undo_ready), false, Kds.PREPARING)
+        fun act(label: Int, primary: Boolean, to: String) =
+            Ui.button(this, getString(label), primary, Type.Role.TITLE, minDp = 52) { Kds.setStatus(this, t, to); render() }
+        val actions = when (t.status) {
+            Kds.PENDING -> arrayOf(act(R.string.kds_start, false, Kds.PREPARING), act(R.string.kds_ready, true, Kds.READY))
+            Kds.PREPARING -> arrayOf(act(R.string.kds_ready, true, Kds.READY))
+            else -> arrayOf(act(R.string.kds_undo_ready, false, Kds.PREPARING))
         }
-        box.addView(actions)
+        box.addView(Ui.row(this, *actions), Ui.fullWidth(this, top = 10))
         return box
     }
 
@@ -162,11 +174,14 @@ class KitchenActivity : ParchiActivity() {
         return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
     }
 
-    private fun tab(onClick: () -> Unit) = Button(this).apply { isAllCaps = false; Type.size(this, Type.Role.BODY); setOnClickListener { onClick() } }
-
     private fun text(t: String, size: Float, colour: Int, bold: Boolean = false) = TextView(this).apply {
         text = t; Type.scaled(this, size); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = Ui.dp(this, v)
+
+    companion object {
+        /** The least width a card reads well at. */
+        private const val CARD_DP = 280
+    }
 }

@@ -27,6 +27,8 @@ class ReportsActivity : ParchiActivity() {
 
     private lateinit var body: LinearLayout
     private lateinit var rangeLabel: TextView
+    private lateinit var quick: FlowRow
+    private var picked = 0
     private val from: Calendar = Calendar.getInstance()
     private val to: Calendar = Calendar.getInstance()
     private var pending: String? = null
@@ -38,17 +40,15 @@ class ReportsActivity : ParchiActivity() {
         super.onCreate(savedInstanceState)
         val pad = resources.getDimensionPixelSize(R.dimen.side_padding)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)); setPadding(pad, dp(12), pad, 0) }
-        root.addView(TextView(this).apply { text = getString(R.string.title_reports); textSize = 26f; typeface = Fonts.display(this@ReportsActivity); setTextColor(getColor(R.color.ink)) })
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-        listOf(R.string.range_today to 0, R.string.range_yesterday to 1, R.string.range_week to 2, R.string.range_month to 3).forEachIndexed { i, (label, which) ->
-            quick.addView(small(getString(label)) { quickRange(which) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { if (i > 0) marginStart = dp(6) })
-        }
+        root.addView(Ui.header(this, getString(R.string.title_reports)))
+        quick = FlowRow(this, dp(6)).apply { setPadding(0, dp(8), 0, 0) }
         root.addView(quick)
         val pick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(6), 0, 0) }
         rangeLabel = TextView(this).apply { Type.size(this, Type.Role.TITLE); setTextColor(getColor(R.color.ink)); setTypeface(typeface, Typeface.BOLD) }
         pick.addView(rangeLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        pick.addView(small(getString(R.string.range_from)) { pickDate(from) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
-        pick.addView(small(getString(R.string.range_to)) { pickDate(to) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginStart = dp(6) })
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        pick.addView(Ui.button(this, getString(R.string.range_from)) { pickDate(from) }, LinearLayout.LayoutParams(wrap, wrap))
+        pick.addView(Ui.button(this, getString(R.string.range_to)) { pickDate(to) }, LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(6) })
         root.addView(pick)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -60,16 +60,33 @@ class ReportsActivity : ParchiActivity() {
         render()
     }
 
-    private fun quickRange(which: Int) {
+    /** Today, yesterday, this week or this month: its first and last day. */
+    private fun quickRange(which: Int): Pair<Calendar, Calendar> {
         val now = Calendar.getInstance()
-        to.time = now.time
-        from.time = now.time
+        val a = Calendar.getInstance().apply { time = now.time }
+        val b = Calendar.getInstance().apply { time = now.time }
         when (which) {
-            1 -> { from.add(Calendar.DAY_OF_YEAR, -1); to.add(Calendar.DAY_OF_YEAR, -1) }
-            2 -> from.set(Calendar.DAY_OF_WEEK, from.firstDayOfWeek).also { if (from.after(now)) from.add(Calendar.WEEK_OF_YEAR, -1) }
-            3 -> from.set(Calendar.DAY_OF_MONTH, 1)
+            1 -> { a.add(Calendar.DAY_OF_YEAR, -1); b.add(Calendar.DAY_OF_YEAR, -1) }
+            2 -> a.set(Calendar.DAY_OF_WEEK, a.firstDayOfWeek).also { if (a.after(now)) a.add(Calendar.WEEK_OF_YEAR, -1) }
+            3 -> a.set(Calendar.DAY_OF_MONTH, 1)
         }
-        render()
+        return a to b
+    }
+
+    /** The quick ranges, the one showing ticked; on the 1st, today and this month are the same, so the one tapped keeps the tick. */
+    private fun renderQuick() {
+        val same = (0..3).filter { which -> quickRange(which).let { (a, b) -> Reports.range(a) == fromKey && Reports.range(b) == toKey } }
+        val on = picked.takeIf { it in same } ?: same.firstOrNull()
+        quick.removeAllViews()
+        listOf(R.string.range_today, R.string.range_yesterday, R.string.range_week, R.string.range_month).forEachIndexed { which, label ->
+            quick.addView(Ui.button(this, (if (which == on) "✓ " else "") + getString(label), primary = which == on, minDp = 44) {
+                val (a, b) = quickRange(which)
+                picked = which
+                from.time = a.time
+                to.time = b.time
+                render()
+            }, FlowRow.Params(grow = true))
+        }
     }
 
     private fun pickDate(cal: Calendar) {
@@ -82,6 +99,7 @@ class ReportsActivity : ParchiActivity() {
 
     private fun render() {
         val fmt = SimpleDateFormat("d MMM yy", Locale.getDefault())
+        renderQuick()
         rangeLabel.text = if (fromKey == toKey) fmt.format(from.time) else fmt.format(from.time) + " – " + fmt.format(to.time)
         body.removeAllViews()
         if (Manager.totalsHidden(this)) { body.addView(Manager.lockedPanel(this) { render() }); return }
@@ -228,7 +246,7 @@ class ReportsActivity : ParchiActivity() {
         setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { onClick() }
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     companion object {
         private const val REQ_EXPORT = 61

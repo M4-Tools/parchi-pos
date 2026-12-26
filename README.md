@@ -56,7 +56,7 @@ and has nothing listening on a port.
    sizes or flavours are one tile each. Adding or editing an item:
    - **Name**, then **Category**: type one, or tap one the menu already has.
    - **Price** on the number keypad. For sizes or flavours, tap
-     **+ Sizes or flavours** and fill a row per size (name and price);
+     **+ Sizes** and fill a row per size (name and price);
      **+ Add a size** adds another, ✕ removes one.
    - **On the platforms** (when the outlet takes Swiggy / Zomato orders): a
      number box per size and platform, each showing in grey the menu price
@@ -70,8 +70,8 @@ and has nothing listening on a port.
 ## At the counter
 
 - **The header:** the shop's name, with the sync status under it once the
-  device is on Parchi Cloud. On a phone, Tables, Sales, Dues, Menu and Settings
-  are icons; press and hold one for its name. On a tablet or an open Fold they
+  device is on Parchi Cloud. On a phone, Tables, Kitchen, Sales, Dues, Menu and Settings
+  are icons (Kitchen shows where KOTs are used and there is room for it); press and hold one for its name. On a tablet or an open Fold they
   show their names too.
 - **Tablet or open Fold:** the order sits beside the menu and stays there,
   instead of covering the menu's lower half.
@@ -88,6 +88,15 @@ and has nothing listening on a port.
   quantity, or to add a note for the kitchen, such as "less spicy" or "Mint
   mojito" for a combo. Notes print on both slips. The edit applies to that
   bill only and never changes the menu.
+- **+ Add-on** under the order's items adds extra cheese, a scoop and the
+  like to one of them; it asks which when there are several. It shows once
+  the menu has an add-on: **Menu → + Add-on** makes one.
+- **Hold an order:** More → **Hold this order** puts it aside while you serve
+  someone else. The button above the menu opens it again; an order already on
+  the till changes places with it.
+- **Nothing is lost if Android closes the app:** the order on the till is kept
+  on the device for 12 hours, with its customer, payment and discount. A PIN
+  is never kept, so anything that needed one asks again when you charge.
 - **Search** filters the whole menu as you type.
 - **+ Custom**, next to the search box, rings up something that isn't on the
   menu. If nothing matches a search, the last tile offers to add what you
@@ -576,9 +585,9 @@ Each item then shows:
 
 On Parchi Cloud, the stock register is the outlet's: materials, recipes, batches, purchases, counts, suppliers, the till and KOT times reach every phone of the outlet. A phone not connected keeps its own and uploads it when it connects. Recipe changes go up signed with the owner's or manager's PIN, and the server refuses one without it. Purchases, batches and supplier payments are voided, never deleted. Leaving an account keeps the register on the phone. This needs Parchi Cloud with the stock kinds (server PR "stock register sync"); an older server refuses them, and they wait on the phone, marked with the server's reason.
 
-## Recipes (BOM) and production batches
+## Recipes and production batches
 
-The bill of materials follows OmniPOS's recipes and production batches. Open it from **Stock & purchases → Recipes (BOM)**.
+Recipes say what each sale and each batch takes from stock. Open them from **Stock & purchases → Recipes**.
 
 - **Menu recipes:** what one sale of a dish takes from stock, for any size or for one size of its own. For example, *Kunafa Waffle* takes 150 g Waffle batter and 30 g Nutella. Each ingredient line has:
   - its own unit, which converts g↔kg and ml↔ltr;
@@ -637,7 +646,7 @@ The Stock screen then shows:
 
 ## Kitchen (KOT times)
 
-**Sales → Kitchen (KOT times)** shows today's KOTs, oldest first:
+**Kitchen** on the till (or at the top of **Sales**) shows today's KOTs, oldest first:
 - counter, Swiggy and Zomato bills that printed a KOT;
 - table rounds that went to the kitchen, including QR orders.
 
@@ -646,7 +655,7 @@ Each KOT shows its items, remarks and a running clock:
 - amber at two thirds of the **target time** (15 minutes by default; tap it to change);
 - red once it is late.
 
-**Start** and **Ready** record when it was started and finished. **Ready** lists the finished ones with their times, and the header gives the day's average and how many were late. Keep this screen on a phone or tablet in the kitchen. The start and ready times reach the other phones through Parchi Cloud.
+**Start** and **Ready** record when it was started and finished. **Ready** lists the finished ones with their times, and the header gives the day's average and how many were late. Keep this screen on a phone or tablet in the kitchen: a tablet shows the KOTs side by side. The start and ready times reach the other phones through Parchi Cloud.
 
 ## Reports
 
