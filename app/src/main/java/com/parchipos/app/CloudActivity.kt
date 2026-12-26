@@ -66,17 +66,30 @@ class CloudActivity : ParchiActivity() {
         findViewById<View>(R.id.connectCard).visibility = if (me == null) View.VISIBLE else View.GONE
         for (id in listOf(R.id.statusCard, R.id.phonesCard, R.id.btnDisconnect)) findViewById<View>(id).visibility = if (me == null) View.GONE else View.VISIBLE
         if (me == null) {
-            findViewById<View>(R.id.choiceCard).visibility = View.GONE
-            findViewById<View>(R.id.problemsCard).visibility = View.GONE
-            val up = CloudSetup.pendingUpload(this)
-            findViewById<TextView>(R.id.uploadNote).text = (if (up.bills + up.payments == 0) getString(R.string.connect_nothing)
-                else getString(R.string.connect_upload, bills(up.bills), payments(up.payments), dayText(up.firstDay), dayText(up.lastDay))) +
-                if (Prefs.syncKey(this).isNotEmpty()) "\n\n" + getString(R.string.connect_stops_icecreamos) else ""
-            findViewById<TextView>(R.id.serverLine).text = getString(R.string.server_line, server.removePrefix("https://"))
+            showConnect()
             return
         }
-
         val st = Cloud.status(this)
+        showState(me, st)
+        renderChoices()
+        showPhones(me, st)
+        val problems = Store.rejected(this)
+        findViewById<View>(R.id.problemsCard).visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.problemsList).text = problems.joinToString("\n")
+    }
+
+    /** Not connected yet: what connecting would send up, and to where. */
+    private fun showConnect() {
+        findViewById<View>(R.id.choiceCard).visibility = View.GONE
+        findViewById<View>(R.id.problemsCard).visibility = View.GONE
+        val up = CloudSetup.pendingUpload(this)
+        findViewById<TextView>(R.id.uploadNote).text = (if (up.bills + up.payments == 0) getString(R.string.connect_nothing)
+            else getString(R.string.connect_upload, bills(up.bills), payments(up.payments), dayText(up.firstDay), dayText(up.lastDay))) +
+            if (Prefs.syncKey(this).isNotEmpty()) "\n\n" + getString(R.string.connect_stops_icecreamos) else ""
+        findViewById<TextView>(R.id.serverLine).text = getString(R.string.server_line, server.removePrefix("https://"))
+    }
+
+    private fun showState(me: Cloud.Me, st: Cloud.Status) {
         val stateLine = findViewById<TextView>(R.id.stateLine)
         stateLine.text = when (st.state) {
             Cloud.State.LIVE -> getString(R.string.state_live)
@@ -102,10 +115,10 @@ class CloudActivity : ParchiActivity() {
         else if (st.latest.isNotEmpty() && Protocol.compareVersions(st.latest, SyncEngine.appVersion(this)) > 0) lines += getString(R.string.detail_latest, st.latest)
         if (Cloud.clockIsOff(this)) lines += getString(R.string.detail_clock, offsetText(Cloud.clockOffset(this)))
         findViewById<TextView>(R.id.stateDetail).text = lines.joinToString("\n")
+    }
 
-        renderChoices()
-
-        // Each device with its app version and when it last synced, so an old version stands out.
+    /** Each device with its app version and when it last synced, so an old version stands out. */
+    private fun showPhones(me: Cloud.Me, st: Cloud.Status) {
         val phones = Cloud.phones(this).ifEmpty { listOf(Cloud.Phone(me.deviceId, me.name, me.letter, true, SyncEngine.appVersion(this))) }
         findViewById<TextView>(R.id.phonesList).text = phones.joinToString("\n") { p ->
             val notes = mutableListOf<String>()
@@ -119,10 +132,6 @@ class CloudActivity : ParchiActivity() {
             if (p.id != me.deviceId) p.lastSeenAt?.let { notes += getString(R.string.phone_seen, ago(it)) }
             getString(R.string.phone_row, p.letter, p.name) + if (notes.isEmpty()) "" else "  (" + notes.joinToString(", ") + ")"
         }
-
-        val problems = Store.rejected(this)
-        findViewById<View>(R.id.problemsCard).visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
-        findViewById<TextView>(R.id.problemsList).text = problems.joinToString("\n")
     }
 
     /** The first connection's two questions, until answered. */

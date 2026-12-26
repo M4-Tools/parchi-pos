@@ -131,6 +131,19 @@ class SalesActivity : ParchiActivity() {
         val live = sales.filterNot { it.voided }
         // The till rules may keep the day's totals for managers; the bills themselves always show.
         val hideTotals = Manager.totalsHidden(this)
+        val spent = Expenses.forDay(this, shownDay).let { expenses -> Expenses.totals(expenses).also { expenseCard.render(expenseList, expensesTotal, expenses, it) } }
+        wastageCard.render(findViewById(R.id.wastageList), findViewById(R.id.wastageCount), Wastage.forDay(this, shownDay))
+        tillCard.render(findViewById(R.id.tillCard), shownDay, hideTotals)
+        showTotal(live, hideTotals)
+        showPayments(live)
+        showSummary(live, shownDay, spent)
+        renderItems(live)
+        dayItems.visibility = if (live.isEmpty() || hideTotals) View.GONE else View.VISIBLE
+        showBills()
+    }
+
+    /** The day's total and count, or the button that asks a manager to show them. */
+    private fun showTotal(live: List<Sale>, hideTotals: Boolean) {
         dayTotal.setOnClickListener(if (hideTotals) View.OnClickListener { Manager.unlock(this) { load(kick = false) } } else null)
         dayTotal.isClickable = hideTotals
         Type.style(dayTotal, if (hideTotals) Type.Role.TITLE else Type.Role.FIGURE)
@@ -141,35 +154,35 @@ class SalesActivity : ParchiActivity() {
         findViewById<Button>(R.id.btnShare).visibility = if (hideTotals) View.GONE else View.VISIBLE
         dayTotal.text = if (hideTotals) getString(R.string.totals_hidden) else MainActivity.rs(live.sumOf { it.total })
         if (!hideTotals) Type.fit(dayTotal, cardWidth())
+        val voided = sales.size - live.size
+        dayCount.text = resources.getQuantityString(R.plurals.n_bills, live.size, live.size) + if (voided > 0) " · " + getString(R.string.day_voided, voided) else ""
+    }
+
+    /** What came in, by how it was paid. */
+    private fun showPayments(live: List<Sale>) {
         // A split bill's parts go to their own tiles: its cash into the drawer, its UPI to UPI.
-        val cash = live.sumOf { it.paidCash }
-        val upi = live.sumOf { it.paidUpi }
         val credit = live.filter { it.onCredit }.sumOf { it.total }
         // Swiggy and Zomato orders: sales, but the platform has the money.
         val online = live.filter { it.online }
-        val discount = live.sumOf { it.discount }
-        val voided = sales.size - live.size
-        // Dues collected today are money in the drawer, though not today's sales.
-        val dayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
-        val collected = Ledger.receipts(this).filter { !it.voided && SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(it.time)) == dayKey }
-        // Every phone's bills arrive through IceCreamOS; say how much was this one's.
-        val others = live.filterNot { it.mine }
         val unsettled = live.filter { it.unsettled }
-        // Expenses (plan §16): cash ones come out of the drawer.
-        val expenses = Expenses.forDay(this, dayKey)
-        val spent = Expenses.totals(expenses)
-        // The same figure as the till's own card, below.
-        val cashInHand = Till.drawer(this, dayKey)
-        expenseCard.render(expenseList, expensesTotal, expenses, spent)
-        wastageCard.render(findViewById(R.id.wastageList), findViewById(R.id.wastageCount), Wastage.forDay(this, dayKey))
-        tillCard.render(findViewById(R.id.tillCard), dayKey, hideTotals)
         renderPayTiles(listOf(
-            getString(R.string.pay_cash) to cash, getString(R.string.pay_upi) to upi,
+            getString(R.string.pay_cash) to live.sumOf { it.paidCash }, getString(R.string.pay_upi) to live.sumOf { it.paidUpi },
         ) + (if (credit > 0) listOf(getString(R.string.pay_credit) to credit) else emptyList())
           // What the platforms owe: the food and the packing they collected for it.
           + (if (online.isNotEmpty()) listOf(getString(R.string.pay_tile_online) to online.sumOf { it.due }) else emptyList())
           + (if (unsettled.isNotEmpty()) listOf(getString(R.string.pay_tile_unsettled) to unsettled.sumOf { it.total }) else emptyList()))
-        dayCount.text = resources.getQuantityString(R.plurals.n_bills, live.size, live.size) + if (voided > 0) " · " + getString(R.string.day_voided, voided) else ""
+    }
+
+    private fun showSummary(live: List<Sale>, dayKey: String, spent: Expenses.Totals) {
+        val cash = live.sumOf { it.paidCash }
+        val online = live.filter { it.online }
+        val discount = live.sumOf { it.discount }
+        // Dues collected today are money in the drawer, though not today's sales.
+        val collected = Ledger.receipts(this).filter { !it.voided && SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(it.time)) == dayKey }
+        // Every phone's bills arrive through IceCreamOS; say how much was this one's.
+        val others = live.filterNot { it.mine }
+        // The same figure as the till's own card.
+        val cashInHand = Till.drawer(this, dayKey)
         val rs: (Double) -> String = { MainActivity.rs(it) }
         renderSummary(listOf(
             // What the drawer should hold, and what the day made after spending.
@@ -192,10 +205,9 @@ class SalesActivity : ParchiActivity() {
                 Row(getString(R.string.sum_other_devices), rs(others.sumOf { it.total })),
             ) else emptyList(),
         ))
+    }
 
-        renderItems(live)
-        dayItems.visibility = if (live.isEmpty() || hideTotals) View.GONE else View.VISIBLE
-
+    private fun showBills() {
         noBills.visibility = if (sales.isEmpty()) View.VISIBLE else View.GONE
         findViewById<Button>(R.id.btnAddMissed).visibility = if (isToday()) View.GONE else View.VISIBLE
         billList.removeAllViews()

@@ -138,45 +138,8 @@ class LockActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = dp(28)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(pad, dp(72), pad, pad)
-        }
-        col.addView(TextView(this).apply {
-            text = Prefs.shop(this@LockActivity).name.ifBlank { Wordmark.NAME }
-            typeface = Fonts.display(this@LockActivity)
-            Type.size(this, Type.Role.SCREEN)
-            gravity = Gravity.CENTER
-            setTextColor(getColor(R.color.ink))
-        })
-        col.addView(TextView(this).apply {
-            text = getString(R.string.lock_title)
-            Type.size(this, Type.Role.TITLE)
-            gravity = Gravity.CENTER
-            setTextColor(getColor(R.color.ink_soft))
-            setPadding(0, dp(6), 0, dp(32))
-        })
-        input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = getString(R.string.hint_lock_pin)
-            Type.size(this, Type.Role.SCREEN)
-            gravity = Gravity.CENTER
-            letterSpacing = 0.3f
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-            setOnEditorActionListener { _, id, e ->
-                if (id == EditorInfo.IME_ACTION_DONE || e?.keyCode == KeyEvent.KEYCODE_ENTER) { submit(); true } else false
-            }
-        }
-        col.addView(input, LinearLayout.LayoutParams(dp(260), LinearLayout.LayoutParams.WRAP_CONTENT))
-        status = TextView(this).apply {
-            Type.size(this, Type.Role.BODY)
-            gravity = Gravity.CENTER
-            setTextColor(getColor(R.color.danger))
-            setPadding(0, dp(10), 0, dp(10))
-        }
-        col.addView(status)
+        input = pinField()
+        status = line("", Type.Role.BODY, R.color.danger).apply { setPadding(0, dp(10), 0, dp(10)) }
         unlock = Button(this).apply {
             text = getString(R.string.btn_unlock)
             isAllCaps = false
@@ -185,19 +148,44 @@ class LockActivity : Activity() {
             setBackgroundResource(R.drawable.btn_primary)
             setOnClickListener { submit() }
         }
-        col.addView(unlock, LinearLayout.LayoutParams(dp(260), dp(52)))
-        col.addView(TextView(this).apply {
-            text = getString(if (Manager.hasStaffPin(this@LockActivity)) R.string.lock_hint else R.string.lock_hint_no_staff_pin)
-            Type.size(this, Type.Role.META)
-            gravity = Gravity.CENTER
-            setTextColor(getColor(R.color.ink_faint))
-            setPadding(0, dp(28), 0, 0)
-        }, LinearLayout.LayoutParams(dp(300), LinearLayout.LayoutParams.WRAP_CONTENT))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pad, dp(72), pad, pad)
+            addView(line(Prefs.shop(this@LockActivity).name.ifBlank { Wordmark.NAME }, Type.Role.SCREEN, R.color.ink).apply { typeface = Fonts.display(this@LockActivity) })
+            addView(line(getString(R.string.lock_title), Type.Role.TITLE, R.color.ink_soft).apply { setPadding(0, dp(6), 0, dp(32)) })
+            addView(input, LinearLayout.LayoutParams(dp(260), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(status)
+            addView(unlock, LinearLayout.LayoutParams(dp(260), dp(52)))
+            addView(line(getString(if (Manager.hasStaffPin(this@LockActivity)) R.string.lock_hint else R.string.lock_hint_no_staff_pin), Type.Role.META, R.color.ink_faint).apply {
+                setPadding(0, dp(28), 0, 0)
+            }, LinearLayout.LayoutParams(dp(300), LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(getColor(R.color.bg))
             isFillViewport = true
             addView(col)
         })
+    }
+
+    private fun line(t: String, role: Type.Role, colour: Int) = TextView(this).apply {
+        text = t
+        Type.size(this, role)
+        gravity = Gravity.CENTER
+        setTextColor(getColor(colour))
+    }
+
+    private fun pinField() = EditText(this).apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        hint = getString(R.string.hint_lock_pin)
+        Type.size(this, Type.Role.SCREEN)
+        gravity = Gravity.CENTER
+        letterSpacing = 0.3f
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+        setOnEditorActionListener { _, id, e ->
+            if (id == EditorInfo.IME_ACTION_DONE || e?.keyCode == KeyEvent.KEYCODE_ENTER) { submit(); true } else false
+        }
     }
 
     override fun onResume() {

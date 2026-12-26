@@ -191,4 +191,44 @@ class TablesScreensTest {
         Kot.markPrinted(c, waiting.map { it.id })
         assertEquals(listOf("Sweet Lassi" to 3), Kds.tickets(c, day).single().lines)
     }
+
+    /** The bill's preview: a discount as a percentage, the service charge taken off and put back, and the guest it is for. */
+    @Test fun theBillPreviewTakesADiscountAndTheGuest() {
+        val order = Tables.open(c, Tables.tables(c).first(), 2)
+        Tables.send(c, order.id, listOf(Tables.Line("Dal Makhani", 320.0, 1), Tables.Line("Sweet Lassi", 90.0, 2)))
+        val screen = Robolectric.buildActivity(OrderActivity::class.java, Intent(c, OrderActivity::class.java).putExtra(OrderActivity.EXTRA_ORDER, order.id)).setup().get()
+        tap(screen.window.decorView, "Print bill")
+        idle { ShadowAlertDialog.getLatestAlertDialog()?.let { find(it.window!!.decorView) { v -> v.tag == "fig:total" } } != null }
+        val preview = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
+        val root = preview.window!!.decorView
+        fun figure(tag: String) = (find(root) { it.tag == tag } as? ViewGroup)?.let { r -> (r.getChildAt(0) as TextView).text.toString() to (r.getChildAt(1) as TextView).text.toString() }
+        fun fields(v: View): List<EditText> = if (v is EditText) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { fields(v.getChildAt(it)) } else emptyList()
+
+        assertEquals("Total" to "₹525", figure("fig:total"))
+        tap(root, "Take service charge off")
+        assertEquals("Total" to "₹500", figure("fig:total"))
+        tap(root, "Discount")
+        val ask = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
+        val (amount, why) = fields(ask.window!!.decorView)
+        amount.setText("10%")
+        why.setText("Regular")
+        ask.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals("Discount · Regular" to "−₹50", figure("fig:discount"))
+        assertEquals("Total" to "₹450", figure("fig:total"))
+        tap(root, "Add service charge back")
+        val total = figure("fig:total")!!.second
+
+        val (phone, guest) = fields(root)
+        phone.setText("98765 43210")
+        guest.setText("Asha")
+        preview.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val bill = Tables.billsOf(c, setOf(order.id)).single()
+        assertEquals(total, MainActivity.rs(bill.total))
+        assertEquals(50.0, bill.discount, 0.001)
+        assertEquals(5.0, bill.serviceChargePct, 0.001)
+        assertEquals("Asha", bill.customer)
+        assertEquals("9876543210", bill.customerPhone)
+    }
 }

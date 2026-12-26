@@ -461,6 +461,14 @@ class MenuEditor(
         fun firstBox(): View? = own ?: cells.values.firstOrNull()
     }
 
+    /** Column names over the figures: the menu's, and this platform's. */
+    private fun columnNames(platform: String, menuWidth: Int) = row(top = 8).apply {
+        addView(Space(a), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(Type.text(a, a.getString(R.string.grid_menu), Type.Role.LABEL, R.color.ink_soft, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(menuWidth, wrap))
+        addView(Type.text(a, platform, Type.Role.LABEL, R.color.ink_soft, bold = true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(dp(84), wrap).apply { marginStart = dp(10) })
+    }
+
     /**
      * Every menu item with its price on [account] (a platform, or one of its
      * restaurants), to fill in from the platform's menu in one sitting: a row
@@ -478,13 +486,7 @@ class MenuEditor(
         val copy = other?.let { o -> CheckBox(a).apply { text = a.getString(R.string.platform_prices_copy, accountLabel(o)); setTextColor(a.getColor(R.color.ink)); form.addView(this) } }
 
         val menuWidth = Type.widest(a, items.flatMap { m -> listOf(m.price) + m.variants.map { it.price } }.map { "₹" + Menu.plain(it) }, Type.Role.BODY, figures = true) + dp(8)
-        // Column names over the figures: the menu's, and this platform's.
-        form.addView(row(top = 8).apply {
-            addView(Space(a), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(Type.text(a, a.getString(R.string.grid_menu), Type.Role.LABEL, R.color.ink_soft, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(menuWidth, wrap))
-            addView(Type.text(a, accountLabel(account), Type.Role.LABEL, R.color.ink_soft, bold = true).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(dp(84), wrap).apply { marginStart = dp(10) })
-        })
+        form.addView(columnNames(accountLabel(account), menuWidth))
         var lastCat: String? = null
         val lines = items.associate { item ->
             if (item.category != lastCat) {

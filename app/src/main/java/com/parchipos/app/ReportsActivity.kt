@@ -109,50 +109,59 @@ class ReportsActivity : ParchiActivity() {
 
     private fun show(s: Reports.Summary?) {
         body.removeAllViews()
-        val rs = { n: Double -> MainActivity.rs(Math.round(n * 100) / 100.0) }
         if (s != null) {
-            // The figures, as tiles: two across.
-            val tiles = listOf(
-                getString(R.string.rep_sales) to rs(s.sales), getString(R.string.rep_bills) to s.bills.toString(),
-                getString(R.string.rep_avg_bill) to rs(s.average), getString(R.string.rep_gst) to rs(s.gst),
-                getString(R.string.rep_cash) to rs(s.cash), getString(R.string.rep_upi) to rs(s.upi),
-                getString(R.string.rep_credit) to rs(s.credit), getString(R.string.rep_online) to rs(s.online),
-                getString(R.string.rep_kot_avg) to (s.avgKotMin?.let { getString(R.string.rep_minutes, Stock.qty(Math.round(it * 10) / 10.0)) } ?: "–"),
-                getString(R.string.rep_kot_late) to "${s.lateKots} / ${s.kots}",
-                getString(R.string.rep_purchases) to rs(s.purchases), getString(R.string.rep_consumed) to rs(s.consumedValue),
-            )
-            tiles.chunked(2).forEach { pair ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-                pair.forEachIndexed { i, (label, value) ->
-                    row.addView(LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(12), dp(10), dp(12), dp(10))
-                        setBackgroundResource(R.drawable.card)
-                        addView(text(label, Type.Role.LABEL, R.color.ink_soft))
-                        addView(text(value, Type.Role.AMOUNT, R.color.ink, bold = true))
-                    }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8) })
-                }
-                body.addView(row)
-            }
-            if (s.unsettled > 0 || s.voided > 0 || s.discount > 0) body.addView(text(listOfNotNull(
-                if (s.discount > 0) getString(R.string.rep_discounts, rs(s.discount)) else null,
-                if (s.unsettled > 0) getString(R.string.rep_unsettled, rs(s.unsettled)) else null,
-                if (s.voided > 0) getString(R.string.rep_voided, s.voided) else null,
-                getString(R.string.rep_taxable, rs(s.taxable)),
-            ).joinToString("  ·  "), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(8), 0, 0) })
-            if (s.topItems.isNotEmpty()) {
-                body.addView(heading(getString(R.string.rep_top_items)))
-                s.topItems.forEach { (name, qty, amount) ->
-                    body.addView(LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4))
-                        addView(text("$qty × $name", Type.Role.BODY, R.color.ink), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                        addView(text(rs(amount), Type.Role.BODY, R.color.ink, bold = true))
-                    })
-                }
-            }
+            addFigures(s)
+            if (s.topItems.isNotEmpty()) addTopItems(s.topItems)
         }
+        addDownloads(fromKey, toKey)
+    }
 
-        val f = fromKey; val t = toKey
+    private fun rs(n: Double) = MainActivity.rs(Math.round(n * 100) / 100.0)
+
+    /** The figures, as tiles: two across. */
+    private fun addFigures(s: Reports.Summary) {
+        val tiles = listOf(
+            getString(R.string.rep_sales) to rs(s.sales), getString(R.string.rep_bills) to s.bills.toString(),
+            getString(R.string.rep_avg_bill) to rs(s.average), getString(R.string.rep_gst) to rs(s.gst),
+            getString(R.string.rep_cash) to rs(s.cash), getString(R.string.rep_upi) to rs(s.upi),
+            getString(R.string.rep_credit) to rs(s.credit), getString(R.string.rep_online) to rs(s.online),
+            getString(R.string.rep_kot_avg) to (s.avgKotMin?.let { getString(R.string.rep_minutes, Stock.qty(Math.round(it * 10) / 10.0)) } ?: "–"),
+            getString(R.string.rep_kot_late) to "${s.lateKots} / ${s.kots}",
+            getString(R.string.rep_purchases) to rs(s.purchases), getString(R.string.rep_consumed) to rs(s.consumedValue),
+        )
+        tiles.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+            pair.forEachIndexed { i, (label, value) ->
+                row.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    setBackgroundResource(R.drawable.card)
+                    addView(text(label, Type.Role.LABEL, R.color.ink_soft))
+                    addView(text(value, Type.Role.AMOUNT, R.color.ink, bold = true))
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(8) })
+            }
+            body.addView(row)
+        }
+        if (s.unsettled > 0 || s.voided > 0 || s.discount > 0) body.addView(text(listOfNotNull(
+            if (s.discount > 0) getString(R.string.rep_discounts, rs(s.discount)) else null,
+            if (s.unsettled > 0) getString(R.string.rep_unsettled, rs(s.unsettled)) else null,
+            if (s.voided > 0) getString(R.string.rep_voided, s.voided) else null,
+            getString(R.string.rep_taxable, rs(s.taxable)),
+        ).joinToString("  ·  "), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(8), 0, 0) })
+    }
+
+    private fun addTopItems(items: List<Triple<String, Int, Double>>) {
+        body.addView(heading(getString(R.string.rep_top_items)))
+        items.forEach { (name, qty, amount) ->
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(4))
+                addView(text("$qty × $name", Type.Role.BODY, R.color.ink), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(text(rs(amount), Type.Role.BODY, R.color.ink, bold = true))
+            })
+        }
+    }
+
+    private fun addDownloads(f: String, t: String) {
         val stamp = if (f == t) f else "$f-$t"
         body.addView(heading(getString(R.string.rep_downloads_sales)))
         download(R.string.rep_dl_register, R.string.rep_dl_register_hint, "sales-register-$stamp.csv") { Reports.salesRegister(this, f, t) }
