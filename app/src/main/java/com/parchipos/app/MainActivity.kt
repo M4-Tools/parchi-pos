@@ -18,16 +18,13 @@ import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -43,34 +40,6 @@ import java.util.UUID
  * printer — and a printer that is off never costs a sale, only a reprint.
  */
 class MainActivity : ParchiActivity() {
-
-    /**
-     * A snapshot of the menu item at the moment it was rung up, editable from
-     * then on: a price agreed at the counter or a note for the kitchen applies
-     * to this bill only and never touches the menu.
-     */
-    private class CartLine(
-        /** Item id plus variant, so Half and Full momos are separate lines. */
-        val key: String,
-        /** Null for a custom item typed in at the counter, until it is saved to the menu. */
-        var itemId: String?,
-        var name: String,
-        var price: Double,
-        var qty: Int,
-        var note: String = "",
-        /** The size picked ("Half"), for reports; null for single-price and custom items. */
-        val variant: String? = null,
-        /** GST percent from the menu when rung up. */
-        val tax: Double? = null,
-        /** The menu's price when rung up, so a changed price can be told apart; null for custom items. */
-        var basePrice: Double? = null,
-        /** Given free: the offer, or the reason it was made free; null for a paid line. */
-        var foc: String? = null,
-        /** What a free line would have cost, so reports can say what was given away. */
-        var mrp: Double? = null,
-        /** The bill this offer's free item needs: below it the item comes off. Null when a PIN gave it anyway. */
-        var offerMin: Double? = null,
-    )
 
     private lateinit var titleView: TextView
     private lateinit var search: EditText
@@ -109,12 +78,8 @@ class MainActivity : ParchiActivity() {
     private var tight = false
     /** The line last added, for the order to scroll to when it is next on screen. */
     private var addedKey: String? = null
-    /** The cash part of a split bill, asked for when Split is tapped; the rest is UPI. */
-    private var splitCash: Double? = null
     /** "All" with categories: each heading in the grid, for the one held at the top. */
     private val headings = ArrayList<TextView>()
-    /** PINs that let restricted actions through for the order being rung up; they go on its bill. */
-    private val approvals = ArrayList<Manager.Approval>()
     /** Counts down an unlock on the chip. */
     private val chipTick = object : Runnable {
         override fun run() {
@@ -127,37 +92,17 @@ class MainActivity : ParchiActivity() {
         btnTables.visibility = if (!inTable && Tables.enabled(this)) View.VISIBLE else View.GONE; showKitchenNav() } }
 
     private var menu: List<MenuItem> = emptyList()
-    /** Insertion-ordered, so the bill lists items in the order they were rung up. */
-    private val cart = LinkedHashMap<String, CartLine>()
+    private val cart = Cart()
+    private val forms = CartForms(this, cart, object : CartForms.Till {
+        override val menu get() = this@MainActivity.menu
+        override val category get() = this@MainActivity.category
+        override val inTable get() = this@MainActivity.inTable
+        override fun redraw() = renderCart()
+        override fun changed(added: String?) = cartChanged(added)
+        override fun takeOff(line: Cart.Line) = step(line, -line.qty)
+        override fun menuChanged() = reloadMenu()
+    })
     private var category: String? = null
-    private var payment = "CASH"
-    /** Packing charge on a platform order; starts at that platform's usual one (Payouts terms). */
-    private var packing = 0.0
-    /** Which of the outlet's restaurants on [channel] the order came to, when it has several. */
-    private var listing: Payouts.Listing? = null
-    /** The cashier typed this order's packing: it no longer follows the cart. */
-    private var packingEdited = false
-    /** Dine-in or takeaway for a counter bill; starts at the outlet's usual one (Settings) for each new order. */
-    private var orderType = OrderType.TAKEAWAY
-    /** Where this order is from: null for the counter, else a platform (Swiggy, Zomato) whose prices it uses. */
-    private var channel: String? = null
-    /** Percent off the bill, or null when the discount is a flat amount in [discountFlat]. */
-    private var discountPct: Double? = null
-    private var discountFlat = 0.0
-    private var discountReason = ""
-    /** Special instructions for the whole order, printed as Remarks on the KOT and the bill. */
-    private var remark = ""
-    /** This order's KOT prints (the kitchen's slip); starts at the Settings default for each new order. */
-    private var kot = true
-    /**
-     * Midnight of a past day when ringing up a bill that was missed, else null
-     * for now. It belongs to the one order: cleared with the cart, and when the
-     * till is left with an empty cart, so a new order always starts on today.
-     * Keeping it across bills once put a following day's sales on the old date.
-     */
-    private var billDay: Long? = null
-    /** What a PIN allowed on an order that was kept without it: asked for again when it is charged. */
-    private val askAgain = LinkedHashSet<String>()
     /** The order as last kept ([keepOrder]); not until onCreate has read the one before. */
     private var keptOrder: String? = null
     private var ready = false
@@ -208,15 +153,14 @@ class MainActivity : ParchiActivity() {
         customerPhone = findViewById(R.id.customerPhone)
         customerRow = findViewById(R.id.customerRow)
         btnKot = findViewById(R.id.btnKot)
-        kot = Prefs.kotByDefault(this)
-        btnKot.setOnClickListener { kot = !kot; renderCart() }
+        btnKot.setOnClickListener { cart.kot = !cart.kot; renderCart() }
         // A number the outlet has seen fills in the name it was given last time.
         customerPhone.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 customerPhone.error = null
-                if (channel != null || customer.text.isNotBlank()) return
+                if (cart.channel != null || customer.text.isNotBlank()) return
                 if (Contacts.normalize(s?.toString() ?: "").length != 10) return
                 Contacts.find(this@MainActivity, s.toString())?.name?.takeIf { it.isNotBlank() }?.let {
                     customer.setText(it)
@@ -244,7 +188,7 @@ class MainActivity : ParchiActivity() {
         managerChip = findViewById(R.id.managerChip)
         managerChip.contentDescription = getString(R.string.manager_locked_desc)
         managerChip.setOnClickListener { managerTapped() }
-        btnBillDay.setOnClickListener { if (billDay != null) setBillDay(null) else pickBillDay() }
+        btnBillDay.setOnClickListener { if (cart.billDay != null) setBillDay(null) else pickBillDay() }
         tableBar = findViewById(R.id.tableBar)
         tableTitle = findViewById(R.id.tableTitle)
         btnTables = findViewById(R.id.btnTables)
@@ -258,11 +202,11 @@ class MainActivity : ParchiActivity() {
         findViewById<Button>(R.id.btnMenu).setOnClickListener { open(MenuActivity::class.java) }
         findViewById<Button>(R.id.btnAddItems).setOnClickListener { open(MenuActivity::class.java) }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { open(SettingsActivity::class.java) }
-        orderType = OrderType.counterDefault(this)
-        findViewById<Button>(R.id.typeDineIn).setOnClickListener { orderType = OrderType.DINE_IN; renderPayment() }
-        findViewById<Button>(R.id.typeTakeaway).setOnClickListener { orderType = OrderType.TAKEAWAY; renderPayment() }
-        payCash.setOnClickListener { payment = "CASH"; splitCash = null; renderPayment() }
-        payUpi.setOnClickListener { payment = "UPI"; splitCash = null; renderPayment() }
+        cart.clear(this)
+        findViewById<Button>(R.id.typeDineIn).setOnClickListener { cart.orderType = OrderType.DINE_IN; renderPayment() }
+        findViewById<Button>(R.id.typeTakeaway).setOnClickListener { cart.orderType = OrderType.TAKEAWAY; renderPayment() }
+        payCash.setOnClickListener { cart.payment = "CASH"; cart.splitCash = null; renderPayment() }
+        payUpi.setOnClickListener { cart.payment = "UPI"; cart.splitCash = null; renderPayment() }
         findViewById<Button>(R.id.paySplit).setOnClickListener { askSplit() }
         findViewById<View>(R.id.splitLine).setOnClickListener { askSplit() }
         findViewById<View>(R.id.cartBar).setOnClickListener { cartOpen = true; hideKeyboard(); renderCart() }
@@ -272,13 +216,13 @@ class MainActivity : ParchiActivity() {
             if (short != tight) { tight = short; body.post { showCart() } }
         }
         payCredit.setOnClickListener {
-            payment = CREDIT
-            splitCash = null
+            cart.payment = CREDIT
+            cart.splitCash = null
             renderPayment()
             if (customer.text.isBlank()) { customer.requestFocus(); customer.showDropDown() }
         }
-        btnDiscount.setOnClickListener { editDiscount() }
-        findViewById<TextView>(R.id.btnRemark).setOnClickListener { editRemark() }
+        btnDiscount.setOnClickListener { forms.discount() }
+        findViewById<TextView>(R.id.btnRemark).setOnClickListener { forms.remark() }
         findViewById<Button>(R.id.btnLedger).setOnClickListener { open(LedgerActivity::class.java) }
         findViewById<View>(R.id.btnClear).setOnClickListener { clearWithUndo() }
         findViewById<View>(R.id.btnCartMore).setOnClickListener { cartMore() }
@@ -332,50 +276,17 @@ class MainActivity : ParchiActivity() {
         return true
     }
 
-    /** The order on the till as it stands, for [HeldOrders]. PIN approvals are named, not kept: only the PIN's holder can give them again. */
-    private fun snapshot(): JSONObject = JSONObject().apply {
-        put("lines", JSONArray().apply {
-            cart.values.forEach { l ->
-                put(JSONObject().put("key", l.key).put("itemId", l.itemId).put("name", l.name).put("price", l.price).put("qty", l.qty).put("note", l.note)
-                    .put("variant", l.variant).put("tax", l.tax).put("basePrice", l.basePrice).put("foc", l.foc).put("mrp", l.mrp).put("offerMin", l.offerMin))
-            }
-        })
-        put("customer", customer.text.toString()); put("phone", customerPhone.text.toString())
-        put("payment", payment); put("splitCash", splitCash)
-        put("channel", channel); put("listing", listing?.id)
-        put("packing", packing); put("packingEdited", packingEdited)
-        put("orderType", orderType); put("kot", kot); put("remark", remark)
-        put("discountPct", discountPct); put("discountFlat", discountFlat); put("discountReason", discountReason)
-        put("billDay", billDay)
-        put("table", tableId); put("tableName", tableName); put("tableOrder", tableOrderId); put("covers", tableCovers)
-        // The discount's own is asked for again when charging, if the bill still needs it.
-        put("approved", JSONArray((approvals.map { it.action } + askAgain).filter { it != Rules.DISCOUNT }.distinct()))
-    }
+    /** The order on the till as it stands, for [HeldOrders]. */
+    private fun snapshot(): JSONObject = cart.toJson()
+        .put("customer", customer.text.toString()).put("phone", customerPhone.text.toString())
+        .put("table", tableId).put("tableName", tableName).put("tableOrder", tableOrderId).put("covers", tableCovers)
 
     /** Puts [o] on the till in place of whatever is there. */
     private fun restore(o: JSONObject, given: List<Manager.Approval> = emptyList()) {
-        fun text(j: JSONObject, k: String) = if (j.isNull(k)) null else j.getString(k)
-        fun number(j: JSONObject, k: String) = if (j.isNull(k)) null else j.getDouble(k)
-        cart.clear()
-        val lines = o.getJSONArray("lines")
-        for (i in 0 until lines.length()) lines.getJSONObject(i).let { l ->
-            val key = l.getString("key")
-            cart[key] = CartLine(key, text(l, "itemId"), l.getString("name"), l.getDouble("price"), l.getInt("qty"), l.optString("note"), text(l, "variant"),
-                number(l, "tax"), number(l, "basePrice"), text(l, "foc"), number(l, "mrp"), number(l, "offerMin"))
-        }
-        channel = text(o, "channel")?.takeIf { it in Channels.available(this) }
-        listing = channel?.let { ch -> Payouts.listings(this, ch).find { it.id == text(o, "listing") } }
-        packing = o.optDouble("packing", 0.0); packingEdited = o.optBoolean("packingEdited")
+        cart.restore(this, o, given)
         // The name first, so the number's look-up leaves it alone.
         customer.setText(o.optString("customer")); customer.dismissDropDown()
         customerPhone.setText(o.optString("phone"))
-        payment = o.optString("payment", "CASH"); splitCash = number(o, "splitCash")
-        orderType = o.optString("orderType", orderType); kot = o.optBoolean("kot", kot); remark = o.optString("remark")
-        discountPct = number(o, "discountPct"); discountFlat = o.optDouble("discountFlat", 0.0); discountReason = o.optString("discountReason")
-        billDay = if (o.isNull("billDay")) null else o.getLong("billDay")
-        approvals.clear(); approvals.addAll(given)
-        askAgain.clear()
-        o.optJSONArray("approved")?.let { a -> (0 until a.length()).map(a::getString).filterTo(askAgain) { action -> given.none { it.action == action } } }
         cartOpen = false
         renderSource()
         renderPayment()
@@ -407,7 +318,7 @@ class MainActivity : ParchiActivity() {
     private fun holdOrder() {
         if (cart.isEmpty() || inTable) return // a table's round belongs to its table
         val o = snapshot()
-        givenFor[HeldOrders.hold(this, o)] = approvals.toList()
+        givenFor[HeldOrders.hold(this, o)] = cart.approvals.toList()
         clearCart()
         Feedback.bar(this, getString(R.string.held_toast, orderLabel(o)))
     }
@@ -459,7 +370,7 @@ class MainActivity : ParchiActivity() {
         if (cart.isNotEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.discard_round_title)
-                .setMessage(cart.values.sumOf { it.qty }.let { resources.getQuantityString(R.plurals.discard_round_body, it, it) })
+                .setMessage(cart.count.let { resources.getQuantityString(R.plurals.discard_round_body, it, it) })
                 .setPositiveButton(R.string.btn_discard) { _, _ -> clearCart(); exitTable() }
                 .setNegativeButton(R.string.btn_keep_adding, null)
                 .show()
@@ -497,7 +408,7 @@ class MainActivity : ParchiActivity() {
     /** An order in progress keeps its date; an empty till goes back to today. */
     override fun onStop() {
         super.onStop()
-        if (cart.isEmpty()) billDay = null
+        if (cart.isEmpty()) cart.billDay = null
     }
 
     override fun onPause() {
@@ -695,24 +606,24 @@ class MainActivity : ParchiActivity() {
     // ── Rendering ─────────────────────────────────────────────────────
 
     private fun reloadCustomers() {
-        if (channel == null) customer.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, Ledger.names(this)))
+        if (cart.channel == null) customer.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, Ledger.names(this)))
     }
 
     /** Counter, or a platform the outlet takes orders on: the till uses that platform's prices. */
     private fun renderSource() {
         val row = findViewById<LinearLayout>(R.id.sourceRow)
         val chs = Channels.available(this)
-        if (channel != null && channel !in chs) channel = null
+        if (cart.channel != null && cart.channel !in chs) cart.channel = null
         row.visibility = if (chs.isEmpty() || inTable) View.GONE else View.VISIBLE
         row.removeAllViews()
         if (chs.isEmpty()) return
         // One chip per restaurant the outlet is on a platform as (two Swiggy listings → two chips).
         val all = listOf<Pair<String?, Payouts.Listing?>>(null to null) +
             chs.flatMap { ch -> Payouts.listings(this, ch).map { ch to it }.ifEmpty { listOf(ch to null) } }
-        if (listing != null && all.none { it.first == channel && it.second?.id == listing?.id }) listing = null
+        if (cart.listing != null && all.none { it.first == cart.channel && it.second?.id == cart.listing?.id }) cart.listing = null
         val twoLines = all.any { it.second != null }
         all.forEachIndexed { i, (ch, l) ->
-            val on = ch == channel && l?.id == listing?.id
+            val on = ch == cart.channel && l?.id == cart.listing?.id
             row.addView(TextView(this).apply {
                 text = (if (on) "✓ " else "") + when {
                     ch == null -> getString(R.string.channel_counter)
@@ -732,29 +643,16 @@ class MainActivity : ParchiActivity() {
         }
     }
 
-    /** Where platform prices are looked up: the restaurant on the platform ("SWIGGY:l…"), else the platform. */
-    private fun priceKey(ch: String?, l: Payouts.Listing?): String? = ch?.let { c -> l?.let { "$c:${it.id}" } ?: c }
-
     /** Switches the order's source (and which of the outlet's restaurants on it); lines already in it take the new prices. */
     private fun setChannel(ch: String?, to: Payouts.Listing? = null) {
-        if (ch == channel && to?.id == listing?.id) return
-        listing = if (ch == null) null else to
+        if (ch == cart.channel && to?.id == cart.listing?.id) return
+        cart.listing = if (ch == null) null else to
         // Another restaurant on the same platform: its prices, but the customer box keeps the order number.
-        val sameChannel = ch == channel
-        channel = ch
-        packingEdited = false
-        if (cart.isNotEmpty()) {
-            var changed = false
-            for (line in cart.values) {
-                if (line.foc != null) continue
-                val item = menu.find { it.id == line.itemId } ?: continue
-                // A size the platform doesn't have (it has its own, 4 pcs / 8 pcs) keeps its price.
-                val key = priceKey(ch, listing)
-                val price = line.variant?.let { v -> item.sizesOn(key).find { it.label == v }?.priceOn(key) ?: line.price } ?: item.priceOn(key)
-                if (price != line.price) { line.price = price; line.basePrice = price; changed = true }
-            }
-            if (changed) Feedback.bar(this, getString(R.string.channel_prices_now, if (ch == null) getString(R.string.channel_counter) else listing?.name ?: Channels.label(this, ch)), ms = 3_000)
-        }
+        val sameChannel = ch == cart.channel
+        cart.channel = ch
+        cart.packingEdited = false
+        if (cart.reprice(menu)) Feedback.bar(this, getString(R.string.channel_prices_now, if (ch == null) getString(R.string.channel_counter)
+            else cart.listing?.name ?: Channels.label(this, ch)), ms = 3_000)
         if (!sameChannel) { if (ch == null) { customer.setText(""); reloadCustomers() } else customer.setText("") }
         renderSource()
         renderGrid()
@@ -855,8 +753,8 @@ class MainActivity : ParchiActivity() {
     }
 
     private fun tile(item: MenuItem): View {
-        val qty = cart.values.filter { it.itemId == item.id }.sumOf { it.qty }
-        val key = priceKey(channel, listing)
+        val qty = cart.lines.filter { it.itemId == item.id }.sumOf { it.qty }
+        val key = cart.priceKey
         val prices = item.sizesOn(key).map { it.priceOn(key) }.ifEmpty { listOf(item.priceOn(key)) }
         val priceText = if (item.soldOut) getString(R.string.sold_out)
             else if (prices.min() == prices.max()) rs(prices.min()) else "${rs(prices.min())} – ${rs(prices.max())}"
@@ -890,7 +788,7 @@ class MainActivity : ParchiActivity() {
             if (item.soldOut) alpha = 0.45f
             setOnClickListener {
                 if (item.soldOut) Toast.makeText(this@MainActivity, getString(R.string.toast_sold_out, item.name), Toast.LENGTH_SHORT).show()
-                else pick(item)
+                else forms.pick(item)
             }
             // Connected: long-press marks it sold out (or back) on every device of the outlet.
             if (Cloud.connected(this@MainActivity)) setOnLongClickListener { toggleSoldOut(item); true }
@@ -942,55 +840,13 @@ class MainActivity : ParchiActivity() {
     /** Something that isn't on the menu: a PIN first if the till rules say so. */
     private fun newCustom(prefill: String) {
         Manager.approve(this, Rules.OPEN_ITEMS) { approval ->
-            approval?.let(approvals::add)
-            editLine(null, prefill)
+            approval?.let(cart.approvals::add)
+            forms.line(null, prefill)
         }
-    }
-
-    /** Single-price items go straight in; the rest ask which size or flavour. */
-    private fun pick(item: MenuItem) {
-        // On a platform the item may have its own sizes (4 pcs / 8 pcs instead of Half / Full).
-        val key = priceKey(channel, listing)
-        val sizes = item.sizesOn(key)
-        if (sizes.isEmpty()) {
-            addLine(item.id, item.id, item.name, item.priceOn(key), null, item.tax)
-            return
-        }
-        // Big buttons, two across, the price under each size: picked with a thumb, mid-rush.
-        lateinit var dialog: AlertDialog
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(4)) }
-        sizes.chunked(2).forEach { pair ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (i in 0 until 2) {
-                val lp = LinearLayout.LayoutParams(0, dp(68), 1f).apply { if (i > 0) marginStart = dp(10) }
-                val v = pair.getOrNull(i)
-                if (v == null) { row.addView(View(this), lp); continue }
-                row.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    setBackgroundResource(R.drawable.tile)
-                    addView(TextView(this@MainActivity).apply { text = v.label
-                        Type.size(this, Type.Role.AMOUNT); gravity = Gravity.CENTER; setTextColor(getColor(R.color.ink)); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                    addView(TextView(this@MainActivity).apply { text = rs(v.priceOn(key)); Type.size(this, Type.Role.BODY); gravity = Gravity.CENTER
-                        setTypeface(typeface, Typeface.BOLD); setTextColor(getColor(R.color.accent)) })
-                    setOnClickListener {
-                        addLine(item.id + "|" + v.label, item.id, "${item.name} (${v.label})", v.priceOn(key), v.label, item.tax)
-                        dialog.dismiss()
-                    }
-                }, lp)
-            }
-            grid.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
-        }
-        dialog = AlertDialog.Builder(this)
-            .setTitle(item.name)
-            .setView(ScrollView(this).apply { addView(grid) })
-            .setNegativeButton(R.string.size_pick_cancel, null)
-            .create()
-        dialog.show()
     }
 
     private fun renderCart() {
-        val unearned = dropUnearned()
+        val unearned = cart.dropUnearned()
         if (unearned.isNotEmpty()) {
             Feedback.bar(this, getString(R.string.offer_lost, unearned.joinToString(", ") { it.name }))
             renderGrid()
@@ -1004,10 +860,10 @@ class MainActivity : ParchiActivity() {
             return
         }
         // KOT on or off for this order: shown by the tick as well as the colour.
-        btnKot.text = getString(if (kot) R.string.kot_on else R.string.kot_off)
-        btnKot.setTextColor(getColor(if (kot) R.color.accent else R.color.ink_faint))
+        btnKot.text = getString(if (cart.kot) R.string.kot_on else R.string.kot_off)
+        btnKot.setTextColor(getColor(if (cart.kot) R.color.accent else R.color.ink_faint))
 
-        for (line in cart.values) {
+        for (line in cart.lines) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1017,9 +873,9 @@ class MainActivity : ParchiActivity() {
             val label = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.row_bg_plain)
-                setOnClickListener { editLine(line) }
+                setOnClickListener { forms.line(line) }
                 // A long press attaches an add-on (extra cheese, a scoop) to this line.
-                setOnLongClickListener { addOnFor(line); true }
+                setOnLongClickListener { forms.addOnFor(line); true }
             }
             label.addView(TextView(this).apply {
                 text = line.name
@@ -1053,27 +909,26 @@ class MainActivity : ParchiActivity() {
             cartLines.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ROW_DP)))
         }
 
-        if (addOnLines().isNotEmpty() && menu.any { Offers.isAddOnCategory(it.category) }) {
-            cartLines.addView(Ui.button(this, getString(R.string.btn_add_addon)) { pickAddOnLine() }.apply { setTextColor(getColor(R.color.accent)) },
+        if (cart.lines.any { !it.isAddOn } && menu.any { Offers.isAddOnCategory(it.category) }) {
+            cartLines.addView(Ui.button(this, getString(R.string.btn_add_addon)) { forms.addOn() }.apply { setTextColor(getColor(R.color.accent)) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         }
         offerHint()?.let { cartLines.addView(it) }
 
-        val subtotal = cart.values.sumOf { it.price * it.qty }
-        val off = discountAmount(subtotal)
-        val total = subtotal - off
-        val count = cart.values.sumOf { it.qty }
-        discountLine.text = getString(R.string.discount_applied, rs(subtotal), rs(off),
-            discountPct?.let { " (" + Sales.money(it).removeSuffix(".00") + "%)" } ?: "", discountReason)
-        findViewById<TextView>(R.id.btnRemark).text = if (remark.isBlank()) getString(R.string.btn_remark) else getString(R.string.btn_remark_on, remark)
+        val off = cart.discount
+        val total = cart.total
+        val count = cart.count
+        discountLine.text = getString(R.string.discount_applied, rs(cart.subtotal), rs(off),
+            cart.discountPct?.let { " (" + Sales.money(it).removeSuffix(".00") + "%)" } ?: "", cart.discountReason)
+        findViewById<TextView>(R.id.btnRemark).text = if (cart.remark.isBlank()) getString(R.string.btn_remark) else getString(R.string.btn_remark_on, cart.remark)
         btnDiscount.text = if (off > 0) getString(R.string.btn_discount_on, rs(off)) else getString(R.string.btn_discount)
         val packingLine = findViewById<TextView>(R.id.packingLine)
-        val ch = channel
+        val ch = cart.channel
         if (ch != null) {
             // From the packing rules (₹10 an order with waffles, ₹6 a snack…), until the cashier sets it.
-            if (!packingEdited) packing = Payouts.packingFor(cart.values.map { l -> (menu.find { it.id == l.itemId }?.category ?: "") to l.qty }, Payouts.packingRules(this))
-            packingLine.text = getString(if (packingEdited) R.string.packing_line_edited else R.string.packing_line, rs(packing))
-            packingLine.setOnClickListener { editPacking() }
+            if (!cart.packingEdited) cart.packing = Payouts.packingFor(cart.lines.map { l -> (menu.find { it.id == l.itemId }?.category ?: "") to l.qty }, Payouts.packingRules(this))
+            packingLine.text = getString(if (cart.packingEdited) R.string.packing_line_edited else R.string.packing_line, rs(cart.packing))
+            packingLine.setOnClickListener { forms.packing() }
         }
         // "Order · 1 item", or the count alone where that and the actions beside it don't fit
         // on one line (a small phone, large text).
@@ -1082,13 +937,13 @@ class MainActivity : ParchiActivity() {
         val items = resources.getQuantityString(R.plurals.n_items, count, count)
         findViewById<TextView>(R.id.cartBarTotal).text = getString(R.string.cart_bar, items, rs(total))
         if (inTable) {
-            btnCharge.text = resources.getQuantityString(if (kot) R.plurals.btn_send_kitchen else R.plurals.btn_save_table, count, count)
+            btnCharge.text = resources.getQuantityString(if (cart.kot) R.plurals.btn_send_kitchen else R.plurals.btn_save_table, count, count)
             showCart()
             return
         }
-        val day = billDay
+        val day = cart.billDay
         btnCharge.text = when {
-            channel != null -> getString(R.string.btn_send_channel, listing?.name ?: Channels.label(this, channel), count, rs(total))
+            cart.channel != null -> getString(R.string.btn_send_channel, cart.listing?.name ?: Channels.label(this, cart.channel), count, rs(total))
             day == null -> getString(R.string.btn_charge, count, rs(total))
             else -> getString(R.string.btn_charge_past, count, rs(total), shortDay(day))
         }
@@ -1109,7 +964,7 @@ class MainActivity : ParchiActivity() {
         // Typing a name or number on a phone: the lines, the field and Print; the rest comes back with the screen.
         val room = full && !tight
         val counter = full && !inTable
-        val direct = counter && channel == null
+        val direct = counter && cart.channel == null
         show(menuPane, wide || empty || !cartOpen)
         // Beside the menu the panel is always there; on a phone it comes with the first item.
         show(cartCard, wide || !empty)
@@ -1121,15 +976,15 @@ class MainActivity : ParchiActivity() {
         show(findViewById(R.id.cartActions), room)
         show(btnDiscount, !inTable)
         show(findViewById(R.id.btnCartMore), !inTable)
-        show(btnBillDay, counter && !tight && billDay != null)
+        show(btnBillDay, counter && !tight && cart.billDay != null)
         show(cartScroll, full)
-        show(discountLine, counter && !tight && discountAmount(cart.values.sumOf { it.price * it.qty }) > 0)
-        show(findViewById(R.id.packingLine), counter && !tight && channel != null)
+        show(discountLine, counter && !tight && cart.discount > 0)
+        show(findViewById(R.id.packingLine), counter && !tight && cart.channel != null)
         show(customerRow, counter)
-        show(customerPhone, channel == null)
+        show(customerPhone, cart.channel == null)
         show(findViewById(R.id.orderTypeRow), direct && !tight)
         show(payCash.parent as View, direct && !tight)
-        show(findViewById(R.id.splitLine), direct && !tight && payment == SPLIT)
+        show(findViewById(R.id.splitLine), direct && !tight && cart.payment == SPLIT)
         show(btnCharge.parent as View, full)
         show(findViewById(R.id.btnSave), direct)
         cartScroll.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -1137,7 +992,7 @@ class MainActivity : ParchiActivity() {
             if (full) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT)
         if (full) addedKey?.let { key ->
             addedKey = null
-            val i = cart.keys.indexOf(key)
+            val i = cart.indexOf(key)
             cartScroll.post { cartLines.getChildAt(i)?.let { row -> cartScroll.requestChildRectangleOnScreen(cartLines, android.graphics.Rect(0, row.top, row.width, row.bottom), true) } }
         }
     }
@@ -1154,14 +1009,11 @@ class MainActivity : ParchiActivity() {
         v.clearFocus()
     }
 
-    /** What the counter bill comes to now. */
-    private fun billTotal(): Double = cart.values.sumOf { it.price * it.qty }.let { it - discountAmount(it) }
-
     /** Split: how much came in cash; the bill turns into a split one only once that makes sense. */
     private fun askSplit() {
-        SplitPay.ask(this, billTotal(), splitCash?.let { mapOf("CASH" to it) } ?: emptyMap()) { parts ->
-            splitCash = parts.getValue("CASH")
-            payment = SPLIT
+        SplitPay.ask(this, cart.total, cart.splitCash?.let { mapOf("CASH" to it) } ?: emptyMap()) { parts ->
+            cart.splitCash = parts.getValue("CASH")
+            cart.payment = SPLIT
             renderPayment()
         }
     }
@@ -1179,11 +1031,11 @@ class MainActivity : ParchiActivity() {
 
     private fun renderPayment() {
         // A platform's order: the platform is paid, so no Cash/UPI/Credit; the box takes its order number.
-        val ch = channel
+        val ch = cart.channel
         showCart()
         listOf(R.id.typeDineIn to OrderType.DINE_IN, R.id.typeTakeaway to OrderType.TAKEAWAY).forEach { (id, type) ->
             val b = findViewById<Button>(id)
-            val on = orderType == type
+            val on = cart.orderType == type
             b.text = (if (on) "✓ " else "") + OrderType.label(this, type)
             b.setBackgroundResource(if (on) R.drawable.btn_primary else R.drawable.btn_secondary)
             b.setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
@@ -1194,13 +1046,13 @@ class MainActivity : ParchiActivity() {
             customer.setAdapter(null)
             return
         }
-        findViewById<TextView>(R.id.splitLine).text = splitCash?.let { SplitPay.parts(billTotal(), it) }
+        findViewById<TextView>(R.id.splitLine).text = cart.splitCash?.let { SplitPay.parts(cart.total, it) }
             ?.let { getString(R.string.split_line, rs(it.getValue("CASH")), rs(it.getValue("UPI"))) }
-            ?: getString(R.string.split_line_again, rs(billTotal()))
-        customer.hint = getString(if (payment == CREDIT) R.string.hint_customer_credit else R.string.hint_customer)
+            ?: getString(R.string.split_line_again, rs(cart.total))
+        customer.hint = getString(if (cart.payment == CREDIT) R.string.hint_customer_credit else R.string.hint_customer)
         listOf(Triple(payCash, "CASH", R.string.pay_cash), Triple(payUpi, "UPI", R.string.pay_upi), Triple(payCredit, CREDIT, R.string.pay_credit),
             Triple(findViewById<Button>(R.id.paySplit), SPLIT, R.string.pay_split)).forEach { (b, mode, label) ->
-            val on = payment == mode
+            val on = cart.payment == mode
             // Chosen is shown by a tick as well as the colour.
             b.text = (if (on) "✓ " else "") + getString(label)
             b.setBackgroundResource(if (on) R.drawable.btn_primary else R.drawable.btn_secondary)
@@ -1210,108 +1062,63 @@ class MainActivity : ParchiActivity() {
 
     // ── Actions ───────────────────────────────────────────────────────
 
-    private fun addLine(key: String, itemId: String?, name: String, price: Double, variant: String?, tax: Double?) {
-        cart.getOrPut(key) { CartLine(key, itemId, name, price, 0, variant = variant, tax = tax, basePrice = price) }.qty += 1
-        addedKey = key
+    /** The order's lines changed: [added] is the one to scroll to. */
+    private fun cartChanged(added: String? = null) {
+        added?.let { addedKey = it }
         renderGrid()
         renderCart()
     }
 
-    private fun step(line: CartLine, delta: Int) {
+    private fun step(line: Cart.Line, delta: Int) {
+        val had = line.qty
         line.qty += delta
         if (line.qty <= 0) {
             // Gone at once, with an Undo for a slip of the thumb.
             cart.remove(line.key)
             // A free item the bill no longer earns goes with it, and comes back with it.
-            val unearned = dropUnearned()
-            val open = cartOpen
+            val unearned = cart.dropUnearned()
+            val open = cartOpen; val day = cart.billDay
             Feedback.bar(this, getString(R.string.line_removed, (listOf(line) + unearned).joinToString(", ") { it.name }), getString(R.string.btn_undo)) {
-                line.qty = 1
-                (listOf(line) + unearned).forEach { cart[it.key] = it }
-                cartOpen = open
-                renderGrid()
-                renderCart()
+                line.qty = had
+                (listOf(line) + unearned).forEach(cart::put)
+                cartOpen = open; cart.billDay = day
+                cartChanged()
             }
         }
-        if (cart.isEmpty()) billDay = null
-        renderGrid()
-        renderCart()
+        if (cart.isEmpty()) cart.billDay = null
+        cartChanged()
     }
 
     /** Clear the whole order at once, with an Undo rather than an "Are you sure?". */
     private fun clearWithUndo() {
-        val lines = cart.values.map { it }
-        val qtys = lines.map { it.qty }
-        val keepApprovals = approvals.toList(); val keepAsk = askAgain.toList()
-        val day = billDay; val pct = discountPct; val flat = discountFlat; val why = discountReason; val note = remark
-        val name = customer.text.toString(); val pay = payment; val ch = channel
-        val phoneNo = customerPhone.text.toString(); val withKot = kot; val cashPart = splitCash; val open = cartOpen
+        val before = cart.copy()
+        val name = customer.text.toString(); val phoneNo = customerPhone.text.toString(); val open = cartOpen
         clearCart()
         Feedback.bar(this, getString(R.string.cart_cleared), getString(R.string.btn_undo)) {
-            lines.forEachIndexed { i, l -> l.qty = qtys[i]; cart[l.key] = l }
-            approvals.addAll(keepApprovals); askAgain.addAll(keepAsk)
-            billDay = day; discountPct = pct; discountFlat = flat; discountReason = why; remark = note
-            customer.setText(name); payment = pay
-            customerPhone.setText(phoneNo); kot = withKot; splitCash = cashPart; cartOpen = open
-            if (ch != null) { channel = ch; renderSource() }
+            cart.takeBack(before)
+            customer.setText(name); customerPhone.setText(phoneNo)
+            cartOpen = open
+            renderSource()
             renderPayment()
-            renderGrid()
-            renderCart()
+            cartChanged()
         }
-    }
-
-    /** Special instructions for the whole order: blank clears them. */
-    private fun editRemark() {
-        val field = EditText(this).apply {
-            setText(remark)
-            hint = getString(R.string.hint_remark)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            setSelection(text.length)
-        }
-        val pad = dp(20)
-        val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0)
-            addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.remark_title)
-            .setView(box)
-            .setPositiveButton(R.string.btn_save) { _, _ -> remark = field.text.toString().trim().take(200); renderCart() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        field.requestFocus()
     }
 
     /** The order panel's rare actions. */
     private fun cartMore() {
         val actions = listOf(R.string.cart_more_hold to ::holdOrder, R.string.cart_more_day to ::pickBillDay,
-            R.string.cart_more_freebie to ::pickFreebie, R.string.cart_more_make_free to ::makeFree)
+            R.string.cart_more_freebie to forms::freebie, R.string.cart_more_make_free to forms::makeFree)
         AlertDialog.Builder(this).setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }.show()
     }
 
     // ── Add-ons and freebies ─────────────────────────────────────────
 
-    /** The bill an offer is judged on: the paid lines, after the discount. */
-    private fun billForOffers(): Double {
-        val paid = cart.values.filter { it.foc == null }.sumOf { it.price * it.qty }
-        return paid - discountAmount(cart.values.sumOf { it.price * it.qty })
-    }
-
-    /** Takes off the offers' free items that the bill has dropped below the minimum for, and returns them. */
-    private fun dropUnearned(): List<CartLine> {
-        if (cart.values.none { it.offerMin != null }) return emptyList()
-        val bill = billForOffers()
-        val gone = cart.values.filter { l -> l.offerMin?.let { bill + 0.005 < it } == true }
-        gone.forEach { cart.remove(it.key) }
-        return gone
-    }
-
-    private fun offerChannel(): String? = if (inTable) null else channel
-
     /** The first offer this bill has reached and not yet taken, as a line to tap; null if none. */
     private fun offerHint(): View? {
         // A table bill is settled later, from the table: freebies go on at the till.
         if (inTable) return null
-        val taken = cart.values.mapNotNull { it.foc }.toSet()
-        val offer = Offers.forOrder(this, offerChannel(), billForOffers()).firstOrNull { (o, ok) -> ok && o.name !in taken }?.first ?: return null
+        val taken = cart.lines.mapNotNull { it.foc }.toSet()
+        val offer = Offers.forOrder(this, cart.channel, cart.billForOffers).firstOrNull { (o, ok) -> ok && o.name !in taken }?.first ?: return null
         if (menu.none { it.id == offer.itemId }) return null
         return TextView(this).apply {
             text = getString(R.string.offer_hint, offer.name)
@@ -1319,350 +1126,34 @@ class MainActivity : ParchiActivity() {
             setTextColor(getColor(R.color.accent))
             setBackgroundResource(R.drawable.row_bg_plain)
             setPadding(0, dp(10), 0, dp(10))
-            setOnClickListener { addFreebie(offer) }
-        }
-    }
-
-    /** More → Freebie: every offer that runs here, the ones this bill hasn't reached marked with what they need. */
-    private fun pickFreebie() {
-        val offers = Offers.forOrder(this, offerChannel(), billForOffers()).filter { (o, _) -> menu.any { it.id == o.itemId } }
-        if (offers.isEmpty()) {
-            Toast.makeText(this, getString(R.string.no_offers), Toast.LENGTH_LONG).show()
-            return
-        }
-        val bill = billForOffers()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.cart_more_freebie)
-            .setItems(offers.map { (o, ok) -> if (ok) o.name else getString(R.string.offer_needs, o.name, rs(o.minBill - bill)) }.toTypedArray()) { _, which ->
-                val (o, ok) = offers[which]
-                // Below the offer's bill: the manager says so, as for any price cut.
-                if (ok) addFreebie(o) else Manager.approve(this, Rules.PRICE_EDIT) { approval -> approval?.let(approvals::add); addFreebie(o, earned = false) }
-            }
-            .show()
-    }
-
-    /** [earned] false: the bill hasn't reached the offer, and the till rules let it be given anyway. */
-    private fun addFreebie(o: Offers.Offer, earned: Boolean = true) {
-        val item = menu.find { it.id == o.itemId } ?: return
-        val key = priceKey(channel, listing)
-        val worth = o.variant?.let { v -> item.sizesOn(key).find { it.label == v }?.priceOn(key) } ?: item.priceOn(key)
-        val name = item.name + (o.variant?.let { " ($it)" } ?: "")
-        val lineKey = "foc:" + o.id
-        val line = cart.getOrPut(lineKey) {
-            CartLine(lineKey, item.id, getString(R.string.foc_name, name), 0.0, 0, note = o.name, variant = o.variant, tax = item.tax,
-                basePrice = 0.0, foc = o.name, mrp = worth, offerMin = o.minBill)
-        }
-        if (!earned) line.offerMin = null
-        line.qty += 1
-        addedKey = lineKey
-        renderGrid()
-        renderCart()
-    }
-
-    /** More → Make an item free: any paid line, with the reason on record. */
-    private fun makeFree() {
-        val lines = cart.values.filter { it.foc == null && it.price > 0 }
-        if (lines.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle(R.string.make_free_title)
-            .setItems(lines.map { "${it.qty} × ${it.name}   ${rs(it.price * it.qty)}" }.toTypedArray()) { _, which ->
-                val line = lines[which]
-                Dialogs.askReason(this, getString(R.string.make_free_confirm, line.name), getString(R.string.make_free_ok)) { reason ->
-                    Manager.approve(this, Rules.PRICE_EDIT) { approval ->
-                        approval?.let(approvals::add)
-                        line.mrp = line.price
-                        line.price = 0.0
-                        line.basePrice = 0.0
-                        line.foc = reason
-                        line.name = getString(R.string.foc_name, line.name)
-                        renderGrid()
-                        renderCart()
-                    }
-                }
-            }
-            .show()
-    }
-
-    /** The lines an add-on can go with: not another add-on. */
-    private fun addOnLines(): List<CartLine> = cart.values.filter { !it.key.startsWith("addon:") }
-
-    /** The button under the lines: which item it is for, asked only when there are several, the last added first. */
-    private fun pickAddOnLine() {
-        val lines = addOnLines().reversed()
-        if (lines.size <= 1) { lines.firstOrNull()?.let(::addOnFor); return }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.addon_pick_line)
-            .setItems(lines.map { "${it.qty} × ${it.name}" }.toTypedArray()) { _, i -> addOnFor(lines[i]) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    /** That button, or a long press on a line: pick an add-on from the menu's add-on categories; it goes in just below, for that item. */
-    private fun addOnFor(parent: CartLine) {
-        if (parent.key.startsWith("addon:")) return
-        val key = priceKey(channel, listing)
-        val choices = menu.filter { Offers.isAddOnCategory(it.category) }.flatMap { item ->
-            val sizes = item.sizesOn(key)
-            if (sizes.isEmpty()) listOf(Triple(item, null as String?, item.priceOn(key)))
-            else sizes.map { Triple(item, it.label as String?, it.priceOn(key)) }
-        }
-        if (choices.isEmpty()) {
-            Toast.makeText(this, getString(R.string.no_addons), Toast.LENGTH_LONG).show()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.addon_title, parent.name))
-            .setItems(choices.map { (i, v, p) -> i.name + (v?.let { " ($it)" } ?: "") + "   " + rs(p) }.toTypedArray()) { _, which ->
-                val (item, v, price) = choices[which]
-                val lineKey = "addon:" + parent.key + ":" + item.id + (v?.let { ":$it" } ?: "")
-                val existing = cart[lineKey]
-                if (existing != null) existing.qty += 1
-                else {
-                    val line = CartLine(lineKey, item.id, "+ " + item.name + (v?.let { " ($it)" } ?: ""), price, 1,
-                        note = getString(R.string.addon_for, parent.name), variant = v, tax = item.tax, basePrice = price)
-                    // Just below its item (and any add-ons it already has), so the kitchen reads them together.
-                    val entries = cart.entries.map { it.key to it.value }
-                    val after = entries.indexOfLast { (k, _) -> k == parent.key || k.startsWith("addon:" + parent.key + ":") }
-                    cart.clear()
-                    entries.forEachIndexed { i, (k, l) -> cart[k] = l; if (i == after) cart[lineKey] = line }
-                    if (after < 0) cart[lineKey] = line
-                }
-                addedKey = lineKey
-                renderGrid()
-                renderCart()
-            }
-            .show()
-    }
-
-    /**
-     * Edit a line of the bill being rung up — name, rate, quantity, a note for
-     * the kitchen — or, with null, add something that is not on the menu.
-     */
-    private fun editLine(line: CartLine?, prefill: String = "") {
-        val form = layoutInflater.inflate(R.layout.dialog_line, null)
-        val name = form.findViewById<EditText>(R.id.lineName)
-        val price = form.findViewById<EditText>(R.id.linePrice)
-        val qty = form.findViewById<EditText>(R.id.lineQty)
-        val note = form.findViewById<EditText>(R.id.lineNote)
-        name.setText(line?.name ?: prefill)
-        price.setText(line?.let { Sales.money(it.price).removeSuffix(".00") } ?: "")
-        qty.setText((line?.qty ?: 1).toString())
-        note.setText(line?.note ?: "")
-
-        // Custom items can be kept on the menu, so they are not typed in again next time.
-        // Connected, the menu is the account's: saving to it needs an owner's or manager's PIN.
-        val custom = line == null || line.itemId == null
-        val saveBox = form.findViewById<CheckBox>(R.id.lineSaveToMenu)
-        val saveCategory = form.findViewById<AutoCompleteTextView>(R.id.lineCategory)
-        form.findViewById<View>(R.id.saveBlock).visibility = if (custom) View.VISIBLE else View.GONE
-        saveCategory.setAdapter(ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, Menu.categories(this)))
-        saveCategory.setText(category ?: "")
-        saveBox.setOnCheckedChangeListener { _, on -> saveCategory.visibility = if (on) View.VISIBLE else View.GONE }
-
-        val builder = AlertDialog.Builder(this)
-            .setTitle(if (line == null) R.string.custom_item_title else R.string.edit_line)
-            .setView(form)
-            .setPositiveButton(R.string.btn_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
-        // A free line stays free, or the bill would charge for it and still print FREE.
-        if (line?.foc != null) {
-            price.isEnabled = false
-            builder.setMessage(R.string.free_line_price)
-        }
-        if (line != null) builder.setNeutralButton(R.string.btn_remove) { _, _ -> step(line, -line.qty) }
-        val dialog = builder.create()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        dialog.show()
-
-        // Wired after show() so a bad value keeps the dialog open with what was typed.
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val n = name.text.toString().trim()
-            val p = price.text.toString().trim().toDoubleOrNull()
-            val q = qty.text.toString().trim().toIntOrNull()
-            fun apply(p: Double, q: Int) {
-                val target = line ?: CartLine("custom-" + Menu.newId(), null, n, p, 0).also { cart[it.key] = it; addedKey = it.key }
-                target.name = n
-                target.price = p
-                target.qty = q
-                target.note = note.text.toString().trim()
-                if (q == 0) cart.remove(target.key)
-                dialog.dismiss()
-                if (custom && saveBox.isChecked) {
-                    val cat = saveCategory.text.toString().trim()
-                    // Connected, the menu is the account's: whoever saves to it unlocks first.
-                    if (Cloud.connected(this)) Manager.unlock(this) { target.itemId = saveToMenu(n, p, cat); reloadMenu() }
-                    else { target.itemId = saveToMenu(n, p, cat); reloadMenu() }
-                }
-                renderGrid()
-                renderCart()
-            }
-            when {
-                n.isEmpty() -> name.error = getString(R.string.err_name)
-                p == null || p < 0 -> price.error = getString(R.string.err_price)
-                q == null || q < 0 -> qty.error = getString(R.string.err_qty)
-                // A menu item at a price other than the menu's: a PIN first if the till rules say so.
-                line?.basePrice != null && p != line.price && p != line.basePrice -> Manager.approve(this, Rules.PRICE_EDIT) { approval ->
-                    approval?.let(approvals::add)
-                    apply(p, q)
-                }
-                else -> apply(p, q)
-            }
-        }
-        // A custom item named from the search box only needs its price.
-        (if (line == null && prefill.isEmpty()) name else price).requestFocus()
-    }
-
-    /**
-     * Adds a custom item to the menu, or updates the price of a single-price
-     * item of the same name, so the same dish is never on the menu twice.
-     * Returns its menu id.
-     */
-    private fun saveToMenu(name: String, price: Double, cat: String): String {
-        val same = Menu.all(this).find { it.name.equals(name, ignoreCase = true) && it.variants.isEmpty() }
-        val item = MenuItem(same?.id ?: Menu.newId(), name, price, cat.ifBlank { same?.category ?: "" })
-        Menu.upsert(this, item)
-        Toast.makeText(this, getString(R.string.toast_saved_to_menu, name), Toast.LENGTH_SHORT).show()
-        return item.id
-    }
-
-    /** This order's packing charge, as the platform's order shows it; the platform's usual one is in its payout terms. */
-    private fun editPacking() {
-        val field = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(Sales.money(packing).removeSuffix(".00"))
-            selectAll()
-        }
-        val pad = dp(24)
-        val d = AlertDialog.Builder(this)
-            .setTitle(R.string.packing_title)
-            .setView(LinearLayout(this).apply { setPadding(pad, dp(8), pad, 0)
-                addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) })
-            .setPositiveButton(R.string.btn_apply, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .apply { if (packingEdited) setNeutralButton(R.string.btn_packing_auto) { _, _ -> packingEdited = false; renderCart() } }
-            .create()
-        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        d.show()
-        field.requestFocus()
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val v = field.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull()
-            if (v == null || v < 0) { field.error = getString(R.string.err_price); return@setOnClickListener }
-            packing = Math.round(v * 100) / 100.0
-            packingEdited = true
-            d.dismiss()
-            renderCart()
-        }
-    }
-
-    private fun discountAmount(subtotal: Double): Double {
-        val raw = discountPct?.let { subtotal * it / 100 } ?: discountFlat
-        return Math.round(raw.coerceIn(0.0, subtotal) * 100) / 100.0
-    }
-
-    /** Percent or rupees off the whole bill. Setting it to 0 removes it. */
-    private fun editDiscount() {
-        val form = layoutInflater.inflate(R.layout.dialog_discount, null)
-        val kind = form.findViewById<RadioGroup>(R.id.discKind)
-        val value = form.findViewById<EditText>(R.id.discValue)
-        val preview = form.findViewById<TextView>(R.id.discPreview)
-        val reason = form.findViewById<EditText>(R.id.discReason)
-        val subtotal = cart.values.sumOf { it.price * it.qty }
-        if (discountPct == null && discountFlat > 0) kind.check(R.id.discRupees)
-        val current = discountPct ?: discountFlat.takeIf { it > 0 }
-        if (current != null) value.setText(Sales.money(current).removeSuffix(".00"))
-        reason.setText(discountReason)
-
-        fun off(): Double? {
-            val v = value.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull() ?: return null
-            if (v < 0) return null
-            return if (kind.checkedRadioButtonId == R.id.discPercent) {
-                if (v > 100) null else subtotal * v / 100
-            } else if (v > subtotal) null else v
-        }
-        fun refresh() {
-            val o = off()
-            preview.text = if (o == null) getString(R.string.err_discount)
-                else getString(R.string.disc_preview, rs(subtotal), rs(Math.round(o * 100) / 100.0), rs(subtotal - Math.round(o * 100) / 100.0))
-        }
-        value.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) = refresh()
-        })
-        kind.setOnCheckedChangeListener { _, _ -> refresh() }
-        refresh()
-
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.title_discount)
-            .setView(form)
-            .setPositiveButton(R.string.btn_apply, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton(R.string.btn_remove) { _, _ ->
-                discountPct = null; discountFlat = 0.0; discountReason = ""
-                renderCart()
-            }
-            .create()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        dialog.show()
-        value.requestFocus()
-        value.selectAll()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val o = off()
-            val v = value.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull()
-            if (o == null || v == null) { value.error = getString(R.string.err_discount); return@setOnClickListener }
-            fun apply() {
-                if (kind.checkedRadioButtonId == R.id.discPercent) { discountPct = v; discountFlat = 0.0 }
-                else { discountPct = null; discountFlat = v }
-                discountReason = reason.text.toString().trim()
-                if (v == 0.0) { discountPct = null; discountFlat = 0.0; discountReason = "" }
-                dialog.dismiss()
-                renderCart()
-            }
-            // Over the limit in the till rules: a PIN first.
-            if (Rules.discountNeedsPin(this, o, subtotal)) Manager.approve(this, Rules.DISCOUNT) { approval ->
-                approval?.let { approvals.removeAll { a -> a.action == Rules.DISCOUNT }; approvals.add(it) }
-                apply()
-            } else apply()
+            setOnClickListener { forms.addFreebie(offer) }
         }
     }
 
     private fun clearCart() {
-        cart.clear()
-        approvals.clear()
-        askAgain.clear()
-        billDay = null
-        discountPct = null
-        discountFlat = 0.0
-        discountReason = ""
-        remark = ""
+        val wasOnPlatform = cart.channel != null
+        cart.clear(this)
         customer.setText("")
         customerPhone.setText("")
-        kot = Prefs.kotByDefault(this)
         search.setText("")
-        payment = "CASH"
-        splitCash = null
         cartOpen = false
-        packing = 0.0
-        packingEdited = false
-        orderType = OrderType.counterDefault(this)
-        if (channel != null) { channel = null; listing = null; renderSource(); reloadCustomers() }
+        if (wasOnPlatform) { renderSource(); reloadCustomers() }
         renderPayment()
-        renderGrid()
-        renderCart()
+        cartChanged()
     }
 
     /** `printSlips = false` records the sale and skips both slips; Sales can print it later. */
     private fun charge(printSlips: Boolean, split: Map<String, Double>? = null) {
         if (cart.isEmpty()) return
         // Kept or held without its PIN: whoever allowed it says so again, for this bill.
-        askAgain.firstOrNull { it != Rules.BACK_DATE || billDay != null }?.let { action ->
-            Manager.approve(this, action) { approval -> approval?.let(approvals::add); askAgain.remove(action); charge(printSlips, split) }
+        cart.askAgain.firstOrNull { it != Rules.BACK_DATE || cart.billDay != null }?.let { action ->
+            Manager.approve(this, action) { approval -> approval?.let(cart.approvals::add); cart.askAgain.remove(action); charge(printSlips, split) }
             return
         }
         if (inTable) { sendRound(); return }
         val name = customer.text.toString().trim()
-        val ch = channel
-        if (ch == null && payment == CREDIT && name.isEmpty()) {
+        val ch = cart.channel
+        if (ch == null && cart.payment == CREDIT && name.isEmpty()) {
             // A credit bill with no name could never be collected.
             customer.error = getString(R.string.err_credit_name)
             customer.requestFocus()
@@ -1675,23 +1166,22 @@ class MainActivity : ParchiActivity() {
             return
         }
         // Part cash, part UPI: how much of the final total came in cash, asked once the bill is complete.
-        if (ch == null && payment == SPLIT && split == null) {
+        if (ch == null && cart.payment == SPLIT && split == null) {
             // The parts shown under Split, or asked again if the bill has since dropped below its cash part.
-            val parts = splitCash?.let { SplitPay.parts(billTotal(), it) }
+            val parts = cart.splitCash?.let { SplitPay.parts(cart.total, it) }
             if (parts != null) charge(printSlips, parts)
-            else SplitPay.ask(this, billTotal()) { charge(printSlips, it) }
+            else SplitPay.ask(this, cart.total) { charge(printSlips, it) }
             return
         }
         // The cart may have shrunk since the discount was approved: a bigger share of the bill needs its own PIN.
-        val subtotalNow = cart.values.sumOf { it.price * it.qty }
-        if (Rules.discountNeedsPin(this, discountAmount(subtotalNow), subtotalNow) && approvals.none { it.action == Rules.DISCOUNT }) {
+        if (Rules.discountNeedsPin(this, cart.discount, cart.subtotal) && cart.approvals.none { it.action == Rules.DISCOUNT }) {
             Manager.approve(this, Rules.DISCOUNT) { approval ->
-                approval?.let(approvals::add)
+                approval?.let(cart.approvals::add)
                 if (approval != null || !Rules.needsPin(this, Rules.DISCOUNT)) charge(printSlips, split)
             }
             return
         }
-        val day = billDay
+        val day = cart.billDay
         val now: Long
         val token: Int
         // Tokens count per phone (other phones' bills are in Sales too, under their own letters).
@@ -1720,7 +1210,7 @@ class MainActivity : ParchiActivity() {
         val uid = UUID.randomUUID().toString()
         val sale = Sale(
             uid = uid,
-            approvals = approvals.map { ApprovalNote.from(it.toJson(uid)) },
+            approvals = cart.approvals.map { ApprovalNote.from(it.toJson(uid)) },
             id = Sales.billId(now, letter, token),
             token = token,
             letter = letter,
@@ -1728,27 +1218,27 @@ class MainActivity : ParchiActivity() {
             updatedAt = Cloud.now(this),
             deviceId = me?.deviceId,
             origin = me?.name ?: "",
-            customerId = if (ch == null && payment == CREDIT) Customers.ensure(this, name) else null,
+            customerId = if (ch == null && cart.payment == CREDIT) Customers.ensure(this, name) else null,
             // The platform invoices its customer (GST is paid through it), so a platform's order takes no shop invoice number.
             invoiceNo = if (ch != null) null else Cloud.nextInvoice(this, SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(now))),
             channel = ch,
             channelOrderId = if (ch != null) name.take(40).ifEmpty { null } else null,
             // GST in the price: the menu's rate, or the shop's (Settings → Company and GST) once it has a GSTIN.
-            lines = cart.values.map {
+            lines = cart.lines.map {
                 SaleLine(it.name, it.price, it.qty, it.note, itemId = it.itemId, variant = it.variant, custom = it.itemId == null, taxRate = Prefs.lineRate(this, it.tax), foc = it.foc, mrp = it.mrp)
             },
-            payment = if (ch != null) ONLINE else payment,
-            split = if (ch == null && payment == SPLIT) split.orEmpty() else emptyMap(),
+            payment = if (ch != null) ONLINE else cart.payment,
+            split = if (ch == null && cart.payment == SPLIT) split.orEmpty() else emptyMap(),
             customer = if (ch != null) "" else name,
-            kot = kot,
+            kot = cart.kot,
             customerPhone = if (ch != null) "" else Contacts.normalize(customerPhone.text.toString()),
-            discount = discountAmount(cart.values.sumOf { it.price * it.qty }),
-            discountReason = discountReason,
-            remark = remark,
-            orderType = if (ch != null) OrderType.DELIVERY else orderType,
-            packing = if (ch != null) packing else 0.0,
-            listing = if (ch != null) listing?.id else null,
-            listingName = if (ch != null) listing?.name else null,
+            discount = cart.discount,
+            discountReason = cart.discountReason,
+            remark = cart.remark,
+            orderType = if (ch != null) OrderType.DELIVERY else cart.orderType,
+            packing = if (ch != null) cart.packing else 0.0,
+            listing = if (ch != null) cart.listing?.id else null,
+            listingName = if (ch != null) cart.listing?.name else null,
         )
         try {
             Sales.record(this, sale)
@@ -1760,7 +1250,7 @@ class MainActivity : ParchiActivity() {
                 .show()
             return
         }
-        val withKot = kot
+        val withKot = cart.kot
         clearCart()
         Sync.kick(this)
         // Done, in a glance: a buzz and a tone, and the token and amount along the bottom.
@@ -1791,11 +1281,11 @@ class MainActivity : ParchiActivity() {
     private fun sendRound() {
         val id = tableId ?: return
         val table = Tables.tables(this, includeOff = true).find { it.id == id } ?: return
-        val lines = cart.values.map { Tables.Line(it.name, it.price, it.qty, it.note, it.itemId, it.variant, it.itemId == null, Prefs.lineRate(this, it.tax)) }
-        val withKot = kot
+        val lines = cart.lines.map { Tables.Line(it.name, it.price, it.qty, it.note, it.itemId, it.variant, it.itemId == null, Prefs.lineRate(this, it.tax)) }
+        val withKot = cart.kot
         val (order, round) = Store.tx(this) {
             val o = tableOrderId?.let { Tables.order(this, it) }?.takeIf { it.status != Tables.CANCELLED } ?: Tables.open(this, table, tableCovers)
-            o to Tables.send(this, o.id, lines, approvals.toList(), remark, kot = withKot)
+            o to Tables.send(this, o.id, lines, cart.approvals.toList(), cart.remark, kot = withKot)
         }
         tableOrderId = order.id
         val no = Tables.rounds(this, setOf(order.id)).count { r -> r.lines.any { it.qty > 0 } }
@@ -1849,7 +1339,7 @@ class MainActivity : ParchiActivity() {
         val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
         if (SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(time)) >= today) { setBillDay(null); return }
         Manager.approve(this, Rules.BACK_DATE) { approval ->
-            approval?.let { approvals.removeAll { a -> a.action == Rules.BACK_DATE }; approvals.add(it) }
+            approval?.let(cart::approve)
             setBillDay(time)
         }
     }
@@ -1857,14 +1347,14 @@ class MainActivity : ParchiActivity() {
     /** Null, or any time today, goes back to billing now. */
     private fun setBillDay(time: Long?) {
         val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
-        val wasPast = billDay != null
-        billDay = time?.takeIf { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(it)) < today }?.let {
+        val wasPast = cart.billDay != null
+        cart.billDay = time?.takeIf { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(it)) < today }?.let {
             Calendar.getInstance().apply {
                 timeInMillis = it
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }.timeInMillis
         }
-        val day = billDay
+        val day = cart.billDay
         if (day != null) Toast.makeText(this, getString(R.string.toast_bill_day, shortDay(day)), Toast.LENGTH_LONG).show()
         else if (wasPast) Toast.makeText(this, R.string.toast_bill_day_today, Toast.LENGTH_SHORT).show()
         renderCart()
