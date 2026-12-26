@@ -443,6 +443,11 @@
     <string name="cart_cleared">Order cleared</string>
     <string name="line_removed">%1$s removed</string>
     <string name="btn_undo">Undo</string>
+    <string name="cart_open">View order ▴</string>
+    <string name="cart_close">‹ Add items</string>
+    <string name="cart_bar">%1$s · %2$s</string>
+    <string name="split_line">Cash %1$s · UPI %2$s · change</string>
+    <string name="split_line_again">The bill is now %1$s: enter the cash part again</string>
     <string name="cart_more">More</string>
     <string name="cart_more_day">Bill for another day</string>
     <string name="tile_free_mark">○ Free</string>

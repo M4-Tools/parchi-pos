@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The till. Menu tiles fill the screen; the cart sits under them and only
-    appears once something is in it, so a phone screen is not half cart before
-    the first tap.
+    The till. Menu tiles fill the screen; on a phone the cart is one bar under
+    them, there once something is in it, and opens over the menu.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -329,11 +328,61 @@
         android:paddingBottom="12dp"
         android:visibility="gone">
 
+        <!--
+            A phone while items are being added: the order is one bar (count, total, open), so the
+            menu keeps the screen. Opening it swaps the menu for the whole order (MainActivity.showCart).
+        -->
         <LinearLayout
+            android:id="@+id/cartBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@drawable/btn_primary"
+            android:gravity="center_vertical"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/cartBarTotal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/on_accent"
+                android:textSize="@dimen/type_title"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/cart_open"
+                android:textColor="@color/on_accent"
+                android:textSize="@dimen/type_title"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/cartHead"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
+
+            <!-- Phone only: back to the menu, the order kept. -->
+            <TextView
+                android:id="@+id/btnCartClose"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="@drawable/row_bg_plain"
+                android:gravity="center"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:text="@string/cart_close"
+                android:textColor="@color/accent"
+                android:textSize="@dimen/type_body"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/cartTitle"
@@ -349,91 +398,69 @@
                 android:textSize="@dimen/type_label"
                 android:textStyle="bold" />
 
-            <!-- Rare actions (a bill for another day) wait behind More, away from the everyday ones. -->
-            <TextView
-                android:id="@+id/btnCartMore"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:background="@drawable/row_bg_plain"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="@string/cart_more"
-                android:textColor="@color/ink_soft"
-                android:textSize="@dimen/type_body"
-                android:textStyle="bold" />
-
-            <!-- Whether this order's KOT prints: on by default (Settings), off for an order the kitchen needn't see. -->
-            <TextView
-                android:id="@+id/btnKot"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:background="@drawable/row_bg_plain"
-                android:gravity="center"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
-                android:singleLine="true"
-                android:text="@string/kot_on"
-                android:textColor="@color/accent"
-                android:textSize="@dimen/type_body"
-                android:textStyle="bold" />
-
-            <!-- Special instructions for the whole order: Remarks at the foot of the KOT and the bill. -->
-            <TextView
-                android:id="@+id/btnRemark"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:maxWidth="140dp"
-                android:background="@drawable/row_bg_plain"
-                android:ellipsize="end"
-                android:gravity="center"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:singleLine="true"
-                android:text="@string/btn_remark"
-                android:textColor="@color/accent"
-                android:textSize="@dimen/type_body"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnDiscount"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:background="@drawable/row_bg_plain"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="@string/btn_discount"
-                android:textColor="@color/accent"
-                android:textSize="@dimen/type_body"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnBillDay"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:background="@drawable/row_bg_plain"
-                android:drawableStart="@drawable/ic_calendar"
-                android:drawablePadding="6dp"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textSize="@dimen/type_body"
-                android:textStyle="bold" />
-
             <TextView
                 android:id="@+id/btnClear"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
+                android:layout_height="match_parent"
                 android:background="@drawable/row_bg_plain"
                 android:gravity="center"
+                android:minWidth="48dp"
                 android:paddingStart="12dp"
-                android:paddingEnd="4dp"
+                android:singleLine="true"
                 android:text="@string/btn_clear"
                 android:textColor="@color/danger"
                 android:textSize="@dimen/type_body"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <!-- Four equal places, so none is pushed off by a long label or large text. -->
+        <LinearLayout
+            android:baselineAligned="false"
+            android:id="@+id/cartActions"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnDiscount"
+                style="@style/CartAction"
+                android:text="@string/btn_discount"
+                android:textColor="@color/accent" />
+
+            <!-- Special instructions for the whole order: Remarks at the foot of the KOT and the bill. -->
+            <TextView
+                android:id="@+id/btnRemark"
+                style="@style/CartAction"
+                android:text="@string/btn_remark"
+                android:textColor="@color/accent" />
+
+            <!-- Whether this order's KOT prints: on by default (Settings), off for an order the kitchen needn't see. -->
+            <TextView
+                android:id="@+id/btnKot"
+                style="@style/CartAction"
+                android:text="@string/kot_on"
+                android:textColor="@color/accent" />
+
+            <!-- Rare actions (a bill for another day, freebies) wait behind More. -->
+            <TextView
+                android:id="@+id/btnCartMore"
+                style="@style/CartAction"
+                android:text="@string/cart_more"
+                android:textColor="@color/ink_soft" />
+        </LinearLayout>
+
+        <!-- Only once the bill is for another day, so it can't be missed or tapped by accident. -->
+        <TextView
+            android:id="@+id/btnBillDay"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:background="@drawable/row_bg_plain"
+            android:drawableStart="@drawable/ic_calendar"
+            android:drawablePadding="6dp"
+            android:gravity="center"
+            android:paddingEnd="12dp"
+            android:textSize="@dimen/type_body"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/cartEmpty"
@@ -484,6 +511,7 @@
         <!-- Suggests customers who already have a credit account, so one person is not two accounts. -->
         <!-- The customer's name and mobile number: on the bill, and kept for loyalty (Customers in Sales). -->
         <LinearLayout
+            android:baselineAligned="false"
             android:id="@+id/customerRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -514,6 +542,7 @@
 
         <!-- Counter bills only: tables are dine-in, platform orders delivery. Packing in the BOM follows it. -->
         <LinearLayout
+            android:baselineAligned="false"
             android:id="@+id/orderTypeRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -533,6 +562,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:baselineAligned="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -555,7 +585,7 @@
                 android:layout_marginStart="8dp"
                 android:text="@string/pay_credit" />
 
-            <!-- Part cash, part UPI: the amounts are asked for on Print / Save. -->
+            <!-- Part cash, part UPI: asks the cash part; splitLine shows both. -->
             <Button
                 android:id="@+id/paySplit"
                 style="@style/PayButton"
@@ -563,7 +593,20 @@
                 android:text="@string/pay_split" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/splitLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/row_bg_plain"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:textColor="@color/accent"
+            android:textSize="@dimen/type_body"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <LinearLayout
+            android:baselineAligned="false"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"

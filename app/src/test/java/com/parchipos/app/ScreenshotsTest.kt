@@ -229,6 +229,7 @@ class ScreenshotsTest {
         single.take(2).forEach { tap(root, it.name) }
         single.firstOrNull()?.let { tap(root, it.name) }
         shot("${prefix}02-till-cart", till)
+        if (tap(root, c.getString(R.string.cart_open))) shot("${prefix}02a-till-order", till)
         if (full && tap(root, c.getString(R.string.btn_discount))) latestDialog()?.let { d -> shot("${prefix}02b-discount", d); d.dismiss(); idle() }
         items.firstOrNull { it.variant != null }?.let { v ->
             if (tap(root, v.name)) latestDialog()?.let { d -> shot("${prefix}03-size-picker", d); d.dismiss(); idle() }
