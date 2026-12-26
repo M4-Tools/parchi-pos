@@ -1,6 +1,19 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.customers.Contacts
+import com.parchipos.app.data.Store
+import com.parchipos.app.printing.Escpos
+import com.parchipos.app.printing.Kot
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.SaleLine
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.sales.Wastage
+import com.parchipos.app.settings.Prefs
+import com.parchipos.app.stock.Stock
+import com.parchipos.app.sync.Protocol
+import com.parchipos.app.tables.Kds
+import com.parchipos.app.tables.Tables
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

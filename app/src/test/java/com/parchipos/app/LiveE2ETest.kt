@@ -1,6 +1,13 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.data.Store
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.SaleLine
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.sync.Live
+import com.parchipos.app.sync.SyncEngine
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After

@@ -1,6 +1,16 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.data.Store
+import com.parchipos.app.printing.Escpos
+import com.parchipos.app.sales.Expenses
+import com.parchipos.app.sales.SPLIT
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.SaleLine
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.sales.Summary
+import com.parchipos.app.settings.Prefs
+import com.parchipos.app.till.SplitPay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

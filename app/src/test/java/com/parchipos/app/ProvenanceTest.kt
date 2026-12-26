@@ -2,6 +2,23 @@ package com.parchipos.app
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import com.parchipos.app.customers.Receipt
+import com.parchipos.app.data.Bills
+import com.parchipos.app.data.Receipts
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.menu.MenuBackups
+import com.parchipos.app.menu.MenuItem
+import com.parchipos.app.sales.CREDIT
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.SaleLine
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.sync.CloudApi
+import com.parchipos.app.sync.CloudSetup
+import com.parchipos.app.sync.Customers
+import com.parchipos.app.sync.Src
+import com.parchipos.app.sync.SyncEngine
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After

@@ -1,5 +1,7 @@
 package com.parchipos.app
 
+import com.parchipos.app.data.optStringOrNull
+import com.parchipos.app.sync.Protocol
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

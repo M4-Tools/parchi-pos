@@ -3,6 +3,14 @@ package com.parchipos.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import com.parchipos.app.data.Store
+import com.parchipos.app.printing.Escpos
+import com.parchipos.app.printing.Logo
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.SaleLine
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.settings.Prefs
+import com.parchipos.app.till.OrderType
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

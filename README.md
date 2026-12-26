@@ -767,6 +767,14 @@ Locally: JDK 17 and the Android SDK, then `./gradlew testDebugUnitTest assembleD
 `./gradlew lintDebug ktlintCheck`; `./gradlew ktlintFormat` fixes most style
 slips. The style rules are in `.editorconfig`.
 
+The code is in `com.parchipos.app`, a package per feature: `till` (the cart,
+offers, checkout), `menu`, `tables` (table orders and the kitchen screen),
+`sales` (the day, expenses, reports, payouts), `stock` (materials, recipes,
+suppliers), `customers` (contacts and dues), `printing`, `sync` (Parchi Cloud),
+`access` (PINs, rules, the app lock), `settings`, `data` (the database) and `ui`
+(shared text, buttons and dialogs). `MainActivity`, the till itself, and
+`SyncJob` stay at the top: installed phones know them by those names.
+
 The unit tests include the Parchi Cloud protocol fixtures in
 `app/src/test/resources/protocol`, copied from `parchi-cloud/protocol/fixtures`:
 the phone and the server must pass the same merge, totals and invoice cases.

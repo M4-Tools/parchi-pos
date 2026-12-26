@@ -1,6 +1,11 @@
 package com.parchipos.app
 
 import android.content.Context
+import com.parchipos.app.data.Store
+import com.parchipos.app.printing.Kot
+import com.parchipos.app.printing.QrKot
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.tables.Tables
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

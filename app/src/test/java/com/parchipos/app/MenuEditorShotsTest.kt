@@ -7,6 +7,12 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.menu.MenuActivity
+import com.parchipos.app.menu.MenuItem
+import com.parchipos.app.menu.Variant
+import com.parchipos.app.till.Channels
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith

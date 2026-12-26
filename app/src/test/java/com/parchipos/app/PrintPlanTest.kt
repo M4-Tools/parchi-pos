@@ -1,5 +1,10 @@
 package com.parchipos.app
 
+import com.parchipos.app.printing.KitchenPrinter
+import com.parchipos.app.printing.PrintJob
+import com.parchipos.app.printing.PrintPlan
+import com.parchipos.app.printing.PrinterTarget
+import com.parchipos.app.printing.Slip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

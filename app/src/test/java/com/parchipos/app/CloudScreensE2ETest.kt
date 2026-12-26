@@ -6,6 +6,16 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import com.parchipos.app.access.AppLock
+import com.parchipos.app.access.LockActivity
+import com.parchipos.app.access.Manager
+import com.parchipos.app.access.Pin
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.MenuActivity
+import com.parchipos.app.settings.SettingsActivity
+import com.parchipos.app.sync.Cloud
+import com.parchipos.app.sync.CloudActivity
+import com.parchipos.app.sync.CloudSetup
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals

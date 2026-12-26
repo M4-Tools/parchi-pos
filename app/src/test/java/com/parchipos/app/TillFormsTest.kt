@@ -9,6 +9,14 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.RadioGroup
 import android.widget.TextView
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.menu.MenuItem
+import com.parchipos.app.menu.Variant
+import com.parchipos.app.sales.Sale
+import com.parchipos.app.sales.Sales
+import com.parchipos.app.stock.Bom
+import com.parchipos.app.till.OrderType
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

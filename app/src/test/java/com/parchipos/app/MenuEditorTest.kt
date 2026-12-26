@@ -7,6 +7,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import com.parchipos.app.data.Store
+import com.parchipos.app.menu.Menu
+import com.parchipos.app.menu.MenuActivity
+import com.parchipos.app.menu.MenuItem
+import com.parchipos.app.menu.Variant
+import com.parchipos.app.till.Channels
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
