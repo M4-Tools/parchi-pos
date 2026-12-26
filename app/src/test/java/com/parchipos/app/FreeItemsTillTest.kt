@@ -59,6 +59,7 @@ class FreeItemsTillTest {
 
     private fun earnBrownie() {
         tap("Waffle"); tap("Waffle")            // ₹600
+        tap(till.getString(R.string.cart_open))
         tap("🎁 Offer reached")
         assertNotNull(text("Brownie (FOC)", cart))
     }
@@ -76,6 +77,7 @@ class FreeItemsTillTest {
     @Test fun undoBringsBackTheItemAndWhatItEarned() {
         tap("Waffle")
         Offers.save(c, listOf(Offers.Offer("of_1", "Free brownie on 200+", "itm_b", null, 200.0, null, true)))
+        tap(till.getString(R.string.cart_open))
         tap("+", cart); tap("−", cart)          // drawn again with the new offer
         tap("🎁 Offer reached")
         tap("−", cart)                          // the only waffle

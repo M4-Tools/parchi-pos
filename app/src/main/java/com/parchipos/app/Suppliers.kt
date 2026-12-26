@@ -45,6 +45,12 @@ object Suppliers {
     fun all(c: Context, includeOff: Boolean = false): List<Supplier> =
         Store.records(c, KIND).mapNotNull(::from).filter { includeOff || it.active }.sortedBy { it.name.lowercase(Locale.ROOT) }
 
+    /** A GSTIN as it is kept: capitals, without the spaces people type or paste into it. */
+    fun tidyGstin(s: String): String = s.filterNot { it.isWhitespace() }.uppercase(Locale.ROOT)
+
+    /** Blank, or 15 letters and digits: Parchi Cloud refuses a longer one, and the supplier would stay on this phone. */
+    fun gstinOk(s: String): Boolean = tidyGstin(s).let { it.isEmpty() || Regex("[0-9A-Z]{15}").matches(it) }
+
     fun get(c: Context, id: String): Supplier? = Store.record(c, KIND, id)?.let(::from)
 
     fun payments(c: Context): List<Payment> = Store.records(c, PAYMENT).mapNotNull(::paymentFrom).sortedBy { it.time }
@@ -54,7 +60,7 @@ object Suppliers {
 
     fun saveSupplier(c: Context, s: Supplier): Supplier {
         val x = s.copy(id = s.id.ifEmpty { "sup_" + UUID.randomUUID().toString().replace("-", "").take(16) }, name = s.name.trim().take(60))
-        save(c, KIND, x.id, JSONObject().put("name", x.name).put("phone", x.phone.trim()).put("gstin", x.gstin.trim().uppercase(Locale.ROOT))
+        save(c, KIND, x.id, JSONObject().put("name", x.name).put("phone", x.phone.trim()).put("gstin", tidyGstin(x.gstin))
             .put("address", x.address.trim()).put("opening", Protocol.paise(x.opening)).put("active", x.active).put("note", x.note.trim()))
         return x
     }

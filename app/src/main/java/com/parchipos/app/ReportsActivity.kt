@@ -84,6 +84,7 @@ class ReportsActivity : ParchiActivity() {
         val fmt = SimpleDateFormat("d MMM yy", Locale.getDefault())
         rangeLabel.text = if (fromKey == toKey) fmt.format(from.time) else fmt.format(from.time) + " – " + fmt.format(to.time)
         body.removeAllViews()
+        if (Manager.totalsHidden(this)) { body.addView(Manager.lockedPanel(this) { render() }); return }
         body.addView(text(getString(R.string.reports_working), Type.Role.META, R.color.ink_faint).apply { setPadding(0, dp(12), 0, 0) })
         val f = fromKey; val t = toKey
         thread {
@@ -157,7 +158,7 @@ class ReportsActivity : ParchiActivity() {
         download(R.string.rep_dl_till, R.string.rep_dl_till_hint, "till-$stamp.csv") { Till.toCsv(this, f, t) }
         download(R.string.rep_dl_kot, R.string.rep_dl_kot_hint, "kot-times-$stamp.csv") { Kds.toCsv(this, f, t) }
         download(R.string.rep_dl_expenses, R.string.rep_dl_expenses_hint, "expenses-$stamp.csv") { expensesCsv(f, t) }
-        download(R.string.rep_dl_customers, R.string.rep_dl_customers_hint, "customers.csv") { Contacts.toCsv(Contacts.all(this)) }
+        download(R.string.rep_dl_customers, R.string.rep_dl_customers_hint, "customers.csv", contacts = true) { Contacts.toCsv(Contacts.all(this)) }
     }
 
     private fun expensesCsv(f: String, t: String): String {
@@ -168,7 +169,7 @@ class ReportsActivity : ParchiActivity() {
         return sb.toString()
     }
 
-    private fun download(label: Int, hint: Int, file: String, make: () -> String) {
+    private fun download(label: Int, hint: Int, file: String, contacts: Boolean = false, make: () -> String) {
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -176,14 +177,21 @@ class ReportsActivity : ParchiActivity() {
             addView(text("⤓  " + getString(label), Type.Role.TITLE, R.color.accent, bold = true))
             addView(text(getString(hint), Type.Role.META, R.color.ink_soft))
             setOnClickListener {
-                Toast.makeText(this@ReportsActivity, R.string.reports_working, Toast.LENGTH_SHORT).show()
-                thread {
-                    val csv = runCatching(make).getOrElse { e -> runOnUiThread { Toast.makeText(this@ReportsActivity, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show() }; return@thread }
-                    runOnUiThread { save(csv, file) }
-                }
+                // The unlock may have run out while the screen was open.
+                if (Manager.totalsHidden(this@ReportsActivity)) render()
+                else if (contacts) Manager.forContacts(this@ReportsActivity) { makeAndSave(file, make) }
+                else makeAndSave(file, make)
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
         })
+    }
+
+    private fun makeAndSave(file: String, make: () -> String) {
+        Toast.makeText(this, R.string.reports_working, Toast.LENGTH_SHORT).show()
+        thread {
+            val csv = runCatching(make).getOrElse { e -> runOnUiThread { Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show() }; return@thread }
+            runOnUiThread { save(csv, file) }
+        }
     }
 
     private fun save(csv: String, name: String) {

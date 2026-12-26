@@ -46,7 +46,7 @@
         <item name="android:buttonBarButtonStyle">@style/Parchi.DialogButton</item>
     </style>
 
-    <style name="Parchi.DialogButton" parent="@android:style/Widget.DeviceDefault.Button.Borderless.Colored">
+    <style name="Parchi.DialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
         <item name="android:textAllCaps">false</item>
         <item name="android:textColor">@color/accent</item>
         <item name="android:textSize">@dimen/type_title</item>
@@ -146,6 +146,19 @@
     </style>
 
     <!-- Equal-width buttons sharing a row. -->
+    <!-- One of the order's actions: a quarter of the row, a full touch target, two lines at most. -->
+    <style name="CartAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/row_bg_plain</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:textSize">@dimen/type_meta</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <style name="PayButton">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">48dp</item>

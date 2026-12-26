@@ -89,7 +89,7 @@ class KitchenActivity : ParchiActivity() {
         val open = all.filter { !it.done }
         val done = all.filter { it.done }
         val avg = done.takeIf { it.isNotEmpty() }?.map { it.minutes(it.readyAt!!) }?.average()
-        val late = done.count { it.minutes(it.readyAt!!) > target } + open.count { it.minutes(now) > target }
+        val late = all.count { it.late(target, now) }
         summary.text = getString(R.string.kds_summary, open.size, done.size, avg?.let { Stock.qty(Math.round(it * 10) / 10.0) } ?: "–", late)
         fun styleTab(b: Button, on: Boolean, label: String) {
             b.text = (if (on) "✓ " else "") + label

@@ -54,7 +54,7 @@ object Reports {
             bills.size, bills.sumOf { it.total }, Protocol.rupees(taxable), Protocol.rupees(gst), bills.sumOf { it.discount },
             bills.sumOf { it.paidCash }, bills.sumOf { it.paidUpi }, bills.filter { it.onCredit }.sumOf { it.total }, bills.filter { it.online }.sumOf { it.due },
             bills.filter { it.unsettled }.sumOf { it.total }, items.take(5), all.size - bills.size,
-            tickets.size, ready.takeIf { it.isNotEmpty() }?.map { it.minutes(it.readyAt!!) }?.average(), ready.count { it.minutes(it.readyAt!!) > target },
+            tickets.size, ready.takeIf { it.isNotEmpty() }?.map { it.minutes(it.readyAt!!) }?.average(), Cloud.now(c).let { now -> tickets.count { it.late(target, now) } },
             Stock.purchases(c).filter { !it.voided && it.day in from..to }.sumOf { it.cost },
             consumption.sumOf { it.value ?: 0.0 }, Wastage.all(c).count { !it.voided && it.day in from..to },
         )

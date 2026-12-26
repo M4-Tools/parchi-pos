@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -24,6 +25,7 @@ class CustomersActivity : ParchiActivity() {
 
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
+    private lateinit var export: Button
     private var all: List<Contacts.Contact> = emptyList()
     private var pendingCsv: String? = null
 
@@ -48,13 +50,14 @@ class CustomersActivity : ParchiActivity() {
         root.addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(16)) }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(Button(this).apply {
+        export = Button(this).apply {
             text = getString(R.string.btn_export_customers)
             isAllCaps = false
             setTextColor(getColor(R.color.ink))
             setBackgroundResource(R.drawable.btn_secondary)
-            setOnClickListener { export() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(12); topMargin = dp(6) })
+            setOnClickListener { Manager.forContacts(this@CustomersActivity) { export() } }
+        }
+        root.addView(export, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(12); topMargin = dp(6) })
         setContentView(root)
     }
 
@@ -66,6 +69,10 @@ class CustomersActivity : ParchiActivity() {
 
     private fun render() {
         list.removeAllViews()
+        val locked = Manager.totalsHidden(this)
+        search.visibility = if (locked) View.GONE else View.VISIBLE
+        export.visibility = search.visibility
+        if (locked) { list.addView(Manager.lockedPanel(this) { render() }); return }
         val q = search.text.toString().trim().lowercase(Locale.ROOT)
         val shown = if (q.isEmpty()) all else all.filter { it.name.lowercase(Locale.ROOT).contains(q) || it.phone.contains(q.filter { c -> c.isDigit() }.ifEmpty { "\u0000" }) }
         list.addView(TextView(this).apply {
