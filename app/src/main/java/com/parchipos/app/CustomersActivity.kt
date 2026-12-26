@@ -1,6 +1,5 @@
 package com.parchipos.app
 
-import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -27,7 +26,6 @@ class CustomersActivity : ParchiActivity() {
     private lateinit var search: EditText
     private lateinit var export: Button
     private var all: List<Contacts.Contact> = emptyList()
-    private var pendingCsv: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,34 +94,6 @@ class CustomersActivity : ParchiActivity() {
 
     private fun export() {
         if (all.isEmpty()) { Toast.makeText(this, R.string.customers_none, Toast.LENGTH_SHORT).show(); return }
-        pendingCsv = Contacts.toCsv(all)
-        try {
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv")
-                .putExtra(Intent.EXTRA_TITLE, "customers-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv"), REQ_EXPORT)
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.export_no_picker, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Uses the platform's result callback, like Sales")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_EXPORT) return
-        val csv = pendingCsv
-        pendingCsv = null
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null || csv == null) return
-        try {
-            contentResolver.openOutputStream(uri)!!.use { it.write(csv.toByteArray()) }
-            Toast.makeText(this, R.string.export_ok, Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun dp(v: Int): Int = Ui.dp(this, v)
-
-    companion object {
-        private const val REQ_EXPORT = 42
+        saveCsv(Contacts.toCsv(all), "customers-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv")
     }
 }

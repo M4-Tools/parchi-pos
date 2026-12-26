@@ -237,7 +237,8 @@ object Shared {
 
         override fun packingRules(): List<Payouts.PackingRule> =
             records(c, "packingRules").firstOrNull()?.data?.optJSONArray("rules")
-                ?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Payouts.PackingRule(it.optString("category"), Protocol.rupees(it.optLong("amount")), it.optBoolean("perItem")) } }.orEmpty()
+                ?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.map { Payouts.PackingRule(it.optString("category"), Protocol.rupees(it.optLong("amount")),
+                    it.optBoolean("perItem")) } }.orEmpty()
 
         override fun setPackingRules(rules: List<Payouts.PackingRule>) = put(c, "packingRules", outlet, JSONObject().put("rules", JSONArray().apply {
             rules.forEach { put(JSONObject().put("category", it.category.take(60)).put("amount", Protocol.paise(it.amount)).put("perItem", it.perItem)) }

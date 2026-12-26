@@ -156,7 +156,9 @@ class StockGstCrmTest {
         )
         val t = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).parse(day)!!.time + 12 * 3600_000
         val bills = listOf(
-            Sale(id = "1", token = 1, time = t, payment = "CASH", customer = "", lines = listOf(SaleLine("Veg Momos (Full)", 80.0, 3, itemId = "vm", variant = "Full"), SaleLine("Veg Momos (Half)", 40.0, 2, itemId = "vm", variant = "Half"), SaleLine("Cold Coffee", 105.0, 4, itemId = "cc"))),
+            Sale(id = "1", token = 1, time = t, payment = "CASH", customer = "",
+                lines = listOf(SaleLine("Veg Momos (Full)", 80.0, 3, itemId = "vm", variant = "Full"), SaleLine("Veg Momos (Half)", 40.0, 2, itemId = "vm", variant = "Half"),
+                SaleLine("Cold Coffee", 105.0, 4, itemId = "cc"))),
             Sale(id = "2", token = 2, time = t, payment = "CASH", customer = "", voided = true, lines = listOf(SaleLine("Veg Momos (Full)", 80.0, 10, itemId = "vm", variant = "Full"))),
         )
         val waste = listOf(

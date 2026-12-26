@@ -59,7 +59,8 @@ class SupplierTillTest {
         val now = System.currentTimeMillis()
         Sales.record(c, Sale(id = "1", token = 1, time = now, payment = "CASH", customer = "", uid = "a", lines = listOf(SaleLine("Momos", 100.0, 3))))
         // Rung up on another phone: the same drawer.
-        Sales.record(c, Sale(id = "2", token = 1, time = now, payment = "SPLIT", customer = "", uid = "b", phone = "Counter 2", split = mapOf("CASH" to 50.0, "UPI" to 30.0), lines = listOf(SaleLine("Shake", 80.0, 1))))
+        Sales.record(c, Sale(id = "2", token = 1, time = now, payment = "SPLIT", customer = "", uid = "b", phone = "Counter 2", split = mapOf("CASH" to 50.0, "UPI" to 30.0),
+            lines = listOf(SaleLine("Shake", 80.0, 1))))
         Sales.record(c, Sale(id = "3", token = 2, time = now, payment = "UPI", customer = "", uid = "c", lines = listOf(SaleLine("Shake", 80.0, 1))))
         Expenses.add(c, day, 40.0, "Ice", Expenses.CASH, "")
         val s = Suppliers.ensure(c, "Veggie wala")!!

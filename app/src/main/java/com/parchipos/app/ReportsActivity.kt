@@ -1,12 +1,9 @@
 package com.parchipos.app
 
 import android.app.DatePickerDialog
-import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,7 +28,6 @@ class ReportsActivity : ParchiActivity() {
     private var picked = 0
     private val from: Calendar = Calendar.getInstance()
     private val to: Calendar = Calendar.getInstance()
-    private var pending: String? = null
 
     private val fromKey get() = Reports.range(from)
     private val toKey get() = Reports.range(to)
@@ -208,47 +204,7 @@ class ReportsActivity : ParchiActivity() {
         Toast.makeText(this, R.string.reports_working, Toast.LENGTH_SHORT).show()
         thread {
             val csv = runCatching(make).getOrElse { e -> runOnUiThread { Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show() }; return@thread }
-            runOnUiThread { save(csv, file) }
+            runOnUiThread { saveCsv(csv, file) }
         }
-    }
-
-    private fun save(csv: String, name: String) {
-        pending = csv
-        try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv").putExtra(Intent.EXTRA_TITLE, name), REQ_EXPORT) }
-        catch (_: Exception) { Toast.makeText(this, R.string.export_no_picker, Toast.LENGTH_LONG).show() }
-    }
-
-    @Deprecated("Uses the platform's result callback, like Sales")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_EXPORT) return
-        val csv = pending
-        pending = null
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null || csv == null) return
-        try {
-            contentResolver.openOutputStream(uri)!!.use { it.write(csv.toByteArray()) }
-            Toast.makeText(this, R.string.export_ok, Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun heading(t: String) = TextView(this, null, 0, R.style.GridHeading).apply { text = t; setPadding(0, dp(20), 0, dp(2)) }
-
-    private fun text(t: String, role: Type.Role, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; Type.size(this, role); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun small(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; Type.size(this, Type.Role.BODY); minHeight = 0; minimumHeight = 0
-        setPadding(dp(10), 0, dp(10), 0)
-        setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { onClick() }
-    }
-
-    private fun dp(v: Int): Int = Ui.dp(this, v)
-
-    companion object {
-        private const val REQ_EXPORT = 61
     }
 }

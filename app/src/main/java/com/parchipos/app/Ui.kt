@@ -3,12 +3,35 @@ package com.parchipos.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+
+fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+fun Context.toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+/** Words in one of the scale's sizes ([Type.Role]), on as many lines as they need. */
+fun Context.text(t: CharSequence, role: Type.Role, colour: Int = R.color.ink, bold: Boolean = false) = TextView(this).apply {
+    text = t
+    Type.size(this, role)
+    setTextColor(getColor(colour))
+    if (bold) setTypeface(typeface, Typeface.BOLD)
+}
+
+/** The name above a field. [Ui.addField] adds both. */
+fun Context.label(t: String) = text(t, Type.Role.LABEL, R.color.ink_soft).apply { setPadding(0, dp(10), 0, 0) }
+
+/** A section's heading, in small capitals. */
+fun Context.heading(t: String, top: Int = 18, bottom: Int = 2) = TextView(this, null, 0, R.style.GridHeading).apply {
+    text = t
+    setPadding(0, dp(top), 0, dp(bottom))
+}
 
 /**
  * The parts screens built in code share: the page header with its way back,
@@ -16,8 +39,6 @@ import android.widget.TextView
  * line that can be taken off a list.
  */
 object Ui {
-
-    fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
 
     /**
      * "‹ Stock", with [actions] at the right. Where they don't fit beside the
@@ -27,10 +48,10 @@ object Ui {
         val back = Button(a).apply {
             id = R.id.btnBack
             text = "‹"
-            textSize = 24f
+            Type.size(this, Type.Role.SCREEN)
             isAllCaps = false
             minWidth = 0; minimumWidth = 0
-            setPadding(0, 0, 0, dp(a, 4))
+            setPadding(0, 0, 0, a.dp(4))
             setTextColor(a.getColor(R.color.ink))
             setBackgroundResource(R.drawable.row_bg_plain)
             contentDescription = a.getString(R.string.btn_back)
@@ -38,17 +59,17 @@ object Ui {
         }
         val name = TextView(a).apply {
             text = title
-            textSize = 26f
+            Type.size(this, Type.Role.SCREEN)
             typeface = Fonts.display(a)
             setTextColor(a.getColor(R.color.ink))
         }
         val lead = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(back, LinearLayout.LayoutParams(dp(a, 40), dp(a, 48)))
+            addView(back, LinearLayout.LayoutParams(a.dp(40), a.dp(48)))
             addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
-        return FlowRow(a, dp(a, 8)).apply {
+        return FlowRow(a, a.dp(8)).apply {
             addView(lead, FlowRow.Params(grow = true))
             actions.forEach { addView(it) }
         }
@@ -60,8 +81,8 @@ object Ui {
         isAllCaps = false
         Type.size(this, role)
         minWidth = 0; minimumWidth = 0
-        minHeight = dp(c, minDp); minimumHeight = dp(c, minDp)
-        setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6))
+        minHeight = c.dp(minDp); minimumHeight = c.dp(minDp)
+        setPadding(c.dp(12), c.dp(6), c.dp(12), c.dp(6))
         choose(this, primary)
         setOnClickListener { onClick() }
     }
@@ -77,13 +98,13 @@ object Ui {
         orientation = LinearLayout.HORIZONTAL
         isBaselineAligned = false
         buttons.forEachIndexed { i, b ->
-            addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) marginStart = dp(c, 8) })
+            addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) marginStart = c.dp(8) })
         }
     }
 
     /** The full width, as tall as it needs to be, [top] dp below what is above it. */
     fun fullWidth(c: Context, top: Int = 0, bottom: Int = 0) =
-        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(c, top); bottomMargin = dp(c, bottom) }
+        LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = c.dp(top); bottomMargin = c.dp(bottom) }
 
     /** Adds [field] with its name above it: a placeholder alone is gone once something is typed. */
     fun addField(box: LinearLayout, name: String, field: View) {
@@ -93,7 +114,7 @@ object Ui {
             text = name
             Type.size(this, Type.Role.LABEL)
             setTextColor(c.getColor(R.color.ink_soft))
-            setPadding(0, dp(c, 10), 0, 0)
+            setPadding(0, c.dp(10), 0, 0)
             labelFor = field.id
         })
         box.addView(field, fullWidth(c))
@@ -114,7 +135,7 @@ object Ui {
             setBackgroundResource(R.drawable.row_bg_plain)
             contentDescription = c.getString(R.string.remove_named, name)
             setOnClickListener { onRemove() }
-        }, LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)))
+        }, LinearLayout.LayoutParams(c.dp(48), c.dp(48)))
     }
 
     /** A dialog's delete, or switch off, in red. Call once it is showing. */

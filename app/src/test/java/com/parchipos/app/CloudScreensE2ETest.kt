@@ -86,7 +86,8 @@ class CloudScreensE2ETest {
         cloud.findViewById<EditText>(R.id.code).setText(code)
         cloud.findViewById<EditText>(R.id.deviceName).setText("Counter")
         cloud.findViewById<Button>(R.id.btnConnect).performClick()
-        settle { Cloud.connected(app) && Store.get(app, "cloud.windowDone") == "1" && cloud.findViewById<TextView>(R.id.stateDetail).text.contains("Screens $stamp") && cloud.findViewById<View>(R.id.choiceCard).visibility == View.VISIBLE }
+        settle { Cloud.connected(app) && Store.get(app, "cloud.windowDone") == "1" && cloud.findViewById<TextView>(R.id.stateDetail).text.contains("Screens $stamp") &&
+            cloud.findViewById<View>(R.id.choiceCard).visibility == View.VISIBLE }
 
         assertEquals(View.GONE, cloud.findViewById<View>(R.id.connectCard).visibility)
         assertEquals(View.VISIBLE, cloud.findViewById<View>(R.id.statusCard).visibility)
@@ -103,7 +104,7 @@ class CloudScreensE2ETest {
         pinField.setText("0000")
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         settle { status.text.startsWith("Wrong PIN") }
-        assertEquals(cloud.getString(R.string.pin_wrong_left, Manager.MAX_TRIES - 1), status.text.toString())
+        assertEquals(cloud.resources.getQuantityString(R.plurals.pin_wrong_left, Manager.MAX_TRIES - 1, Manager.MAX_TRIES - 1), status.text.toString())
         pinField.setText("1357")
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         settle { Store.get(app, "cloud.menuChoice") == null && Store.outboxCount(app) == 0 && cloud.findViewById<View>(R.id.choiceCard).visibility == View.GONE }

@@ -172,7 +172,8 @@ class CloudE2ETest {
         assertTrue((0 until bills2.length()).any { bills2.getJSONObject(it).getJSONObject("data").optString("invoiceNo") == inv })
 
         // The portal voids A's credit bill; A picks it up.
-        owner.ok("POST", "/api/accounts/$accountId/changes", JSONObject().put("changes", JSONArray().put(JSONObject().put("kind", "bill").put("id", "e2e-own-2-$now").put("data", JSONObject().put("voided", true).put("voidReason", "Portal test")))))
+        owner.ok("POST", "/api/accounts/$accountId/changes", JSONObject().put("changes",
+            JSONArray().put(JSONObject().put("kind", "bill").put("id", "e2e-own-2-$now").put("data", JSONObject().put("voided", true).put("voidReason", "Portal test")))))
         assertEquals("", SyncEngine.runOnce(c))
         assertTrue(Store.bill(c, "e2e-own-2-$now")!!.voided)
         assertFalse(Cloud.status(c).state == Cloud.State.ERROR)
@@ -193,7 +194,8 @@ class CloudE2ETest {
         owner.ok("PUT", "/api/accounts/$accountId/outlets/$outletId/lock-pin", JSONObject().put("pin", "2580"))
         owner.ok("POST", "/api/accounts/$accountId/changes", JSONObject().put("changes", JSONArray()
             .put(JSONObject().put("kind", "category").put("id", "cat_hot").put("data", JSONObject().put("name", "Hot").put("sort", 1)))
-            .put(JSONObject().put("kind", "menuItem").put("id", "itm_tea").put("data", JSONObject().put("categoryId", "cat_hot").put("name", "Tea").put("price", 1000).put("sort", 1).put("variants", JSONArray())))))
+            .put(JSONObject().put("kind", "menuItem").put("id", "itm_tea").put("data",
+                JSONObject().put("categoryId", "cat_hot").put("name", "Tea").put("price", 1000).put("sort", 1).put("variants", JSONArray())))))
         val code = owner.ok("POST", "/api/accounts/$accountId/codes", JSONObject().put("outletId", outletId)).getString("code")
 
         CloudSetup.connect(c, server, code, "Counter")
@@ -270,7 +272,8 @@ class CloudE2ETest {
         Payouts.setPackingRules(c, rules)
         Payouts.setTerms(c, swiggy, terms)
         Prefs.saveGst(c, Prefs.localShop(c).copy(legalName = "Punjabi Rasoi Foods", state = "Delhi", stateCode = "07", gstRate = 12.0))
-        val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(64, 32, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(64, 32,
+            android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         Logo.localFile(c).writeBytes(png)
 
         CloudSetup.connect(c, server, code(), "Counter")

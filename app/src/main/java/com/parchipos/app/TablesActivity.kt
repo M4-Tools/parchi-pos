@@ -1,5 +1,6 @@
 package com.parchipos.app
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
@@ -14,7 +15,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.app.AlertDialog
 
 /**
  * Every table of the outlet, by area, live: free, running (what has gone to
@@ -53,7 +53,7 @@ class TablesActivity : ParchiActivity() {
         }
         header.addView(TextView(this).apply {
             text = getString(R.string.title_tables)
-            textSize = 26f
+            Type.size(this, Type.Role.SCREEN)
             typeface = Fonts.display(this@TablesActivity)
             setTextColor(getColor(R.color.ink))
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -152,7 +152,7 @@ class TablesActivity : ParchiActivity() {
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(TextView(this).apply {
             text = s.table.name
-            textSize = 22f
+            Type.size(this, Type.Role.HEADING)
             typeface = Fonts.display(this@TablesActivity)
             setTextColor(getColor(R.color.ink))
             maxLines = 1
@@ -218,7 +218,8 @@ class TablesActivity : ParchiActivity() {
             setText(t.seats?.toString() ?: "")
             selectAll()
         }
-        val box = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+        val box = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
         val d = AlertDialog.Builder(this)
             .setTitle(getString(R.string.covers_title, t.name))
             .setView(box)
@@ -254,6 +255,4 @@ class TablesActivity : ParchiActivity() {
     }
 
     private fun time(t: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(t))
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

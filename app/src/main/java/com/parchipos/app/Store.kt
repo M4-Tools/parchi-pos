@@ -317,7 +317,8 @@ object Store {
             """SELECT * FROM records WHERE dirty = 1 AND kind IN ('customer','category','menuItem','itemStatus','outlet','rules','order','round','expense','wastage',$STOCK_SQL)
                ORDER BY CASE kind WHEN 'customer' THEN 0 WHEN 'category' THEN 1 WHEN 'order' THEN 3 WHEN 'round' THEN 4 ELSE 2 END, updated_at LIMIT ?""",
             arrayOf(limit.toString()),
-        ).use { cur -> while (cur.moveToNext()) rec(cur).let { out.add(Raw("records", it.kind, it.id, it.data, it.updatedAt, it.fieldTimes, it.deleted, true, it.seq, it.byUser, it.proof, it.outletId)) } }
+        ).use { cur -> while (cur.moveToNext()) rec(cur).let { out.add(Raw("records", it.kind, it.id, it.data, it.updatedAt, it.fieldTimes, it.deleted, true, it.seq,
+            it.byUser, it.proof, it.outletId)) } }
         for ((t, kind) in listOf("receipts" to "receipt", "bills" to "bill")) {
             if (out.size >= limit) break
             db(c).rawQuery("SELECT id, data, updated_at, field_times, seq FROM $t WHERE dirty = 1 ORDER BY updated_at LIMIT ?", arrayOf((limit - out.size).toString())).use { cur ->

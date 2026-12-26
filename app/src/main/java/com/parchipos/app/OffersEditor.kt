@@ -43,7 +43,7 @@ class OffersEditor(private val a: Activity) {
     }
 
     private fun edit(o: Offers.Offer?) {
-        val pad = (20 * a.resources.displayMetrics.density).toInt()
+        val pad = a.dp(20)
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         fun label(id: Int) = box.addView(TextView(a, null, 0, R.style.FieldLabel).apply { text = a.getString(id) })
 
@@ -60,7 +60,7 @@ class OffersEditor(private val a: Activity) {
         val itemBtn = TextView(a).apply {
             setPadding(0, pad / 2, 0, pad / 2)
             setTextColor(a.getColor(R.color.accent))
-            textSize = 16f
+            Type.size(this, Type.Role.AMOUNT)
         }
         fun showPicked() {
             itemBtn.text = picked?.let { (id, v) -> choices.find { it.first.id == id && it.second == v }?.let { (i, vv) -> i.name + (vv?.let { " ($it)" } ?: "") } }
@@ -69,7 +69,8 @@ class OffersEditor(private val a: Activity) {
         showPicked()
         itemBtn.setOnClickListener {
             AlertDialog.Builder(a).setTitle(R.string.offer_pick_item)
-                .setItems(choices.map { (i, v) -> i.name + (v?.let { " ($it)" } ?: "") + "   " + MainActivity.rs(v?.let { l -> i.variants.find { it.label == l }?.price } ?: i.price) }.toTypedArray()) { _, w ->
+                .setItems(choices.map { (i, v) -> i.name + (v?.let { " ($it)" } ?: "") + "   " +
+                    MainActivity.rs(v?.let { l -> i.variants.find { it.label == l }?.price } ?: i.price) }.toTypedArray()) { _, w ->
                     picked = choices[w].first.id to choices[w].second
                     if (name.text.isBlank()) name.setText("Free " + choices[w].first.name)
                     showPicked()

@@ -762,7 +762,10 @@ push to `main`. A `v*` tag publishes a release:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-Locally: JDK 17, the Android SDK, and Gradle 8.7, then `gradle testDebugUnitTest assembleDebug`.
+Locally: JDK 17 and the Android SDK, then `./gradlew testDebugUnitTest assembleDebug`
+(the wrapper fetches the right Gradle). A pull request must also pass
+`./gradlew lintDebug ktlintCheck`; `./gradlew ktlintFormat` fixes most style
+slips. The style rules are in `.editorconfig`.
 
 The unit tests include the Parchi Cloud protocol fixtures in
 `app/src/test/resources/protocol`, copied from `parchi-cloud/protocol/fixtures`:
@@ -784,7 +787,7 @@ sizes, light and dark, for reviewing a UI change. It is skipped unless
 (category, menuItem, outlet, customer, rules, table) to use a real menu:
 
 ```bash
-PARCHI_SHOTS=/tmp/shots gradle testDebugUnitTest --tests '*ScreenshotsTest'
+PARCHI_SHOTS=/tmp/shots ./gradlew testDebugUnitTest --tests '*ScreenshotsTest'
 ```
 
 Two tests run the app's real sync code and screens against a real Parchi
@@ -793,5 +796,5 @@ Cloud server, and are skipped unless one is given (CI skips them):
 ```bash
 # in parchi-cloud: npm run dev   (and an admin login on it)
 PARCHI_E2E_URL=http://127.0.0.1:8787 PARCHI_E2E_ADMIN=admin PARCHI_E2E_PASSWORD=… \
-  gradle testDebugUnitTest --tests '*E2ETest*'
+  ./gradlew testDebugUnitTest --tests '*E2ETest*'
 ```

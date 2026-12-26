@@ -53,7 +53,6 @@ object UpdateCheck {
         return false
     }
 
-
     private fun parts(v: String): List<Int> =
         v.trim().removePrefix("v").split('.').map { s ->
             s.takeWhile { it.isDigit() }.toIntOrNull() ?: 0

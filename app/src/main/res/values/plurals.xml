@@ -118,10 +118,6 @@
         <item quantity="one">%d count saved</item>
         <item quantity="other">%d counts saved</item>
     </plurals>
-    <plurals name="n_uses">
-        <item quantity="one">%d menu item</item>
-        <item quantity="other">%d menu items</item>
-    </plurals>
     <plurals name="tile_kot_waiting">
         <item quantity="one">%d item without KOT</item>
         <item quantity="other">%d items without KOT</item>
@@ -141,5 +137,25 @@
     <plurals name="held_orders">
         <item quantity="one">%1$d order on hold: open</item>
         <item quantity="other">%1$d orders on hold: open</item>
+    </plurals>
+    <plurals name="n_dues_payments">
+        <item quantity="one">%1$d dues payment</item>
+        <item quantity="other">%1$d dues payments</item>
+    </plurals>
+    <plurals name="pin_wrong_left">
+        <item quantity="one">Wrong PIN. %1$d more try, then the pad locks for a minute.</item>
+        <item quantity="other">Wrong PIN. %1$d more tries, then the pad locks for a minute.</item>
+    </plurals>
+    <plurals name="terms_cycle">
+        <item quantity="one">Weeks start %1$s, paid %2$d day later</item>
+        <item quantity="other">Weeks start %1$s, paid %2$d days later</item>
+    </plurals>
+    <plurals name="stock_not_counted">
+        <item quantity="one">Closing not counted yet for %1$d item.</item>
+        <item quantity="other">Closing not counted yet for %1$d items.</item>
+    </plurals>
+    <plurals name="recipes_imported">
+        <item quantity="one">%1$d recipe saved. New stock items: %2$d.</item>
+        <item quantity="other">%1$d recipes saved. New stock items: %2$d.</item>
     </plurals>
 </resources>

@@ -29,16 +29,16 @@ object SplitPay {
 
     /** Asks for the cash part of [total]; [onOk] gets the parts once they make sense. */
     fun ask(a: Activity, total: Double, start: Map<String, Double> = emptyMap(), onOk: (Map<String, Double>) -> Unit) {
-        val pad = (24 * a.resources.displayMetrics.density).toInt()
+        val pad = a.dp(24)
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 3, pad, 0) }
-        box.addView(TextView(a).apply { text = a.getString(R.string.split_total, MainActivity.rs(total)); textSize = 15f; setTextColor(a.getColor(R.color.ink_soft)) })
+        box.addView(TextView(a).apply { text = a.getString(R.string.split_total, MainActivity.rs(total)); Type.size(this, Type.Role.TITLE); setTextColor(a.getColor(R.color.ink_soft)) })
         val cash = EditText(a).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            textSize = 22f
+            Type.size(this, Type.Role.HEADING)
             start["CASH"]?.let { setText(Sales.money(it).removeSuffix(".00")) }
         }
         Ui.addField(box, a.getString(R.string.split_cash_hint), cash)
-        val upi = TextView(a).apply { textSize = 17f; setTextColor(a.getColor(R.color.ink)) }
+        val upi = TextView(a).apply { Type.size(this, Type.Role.AMOUNT); setTextColor(a.getColor(R.color.ink)) }
         box.addView(upi)
         fun refresh() {
             val c = cash.text.toString().trim().replace(",", "").toDoubleOrNull()

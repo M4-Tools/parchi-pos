@@ -66,7 +66,8 @@ object Reports {
     fun salesRegister(c: Context, from: String, to: String): String {
         val shop = Prefs.shop(c)
         val t = SimpleDateFormat("HH:mm", Locale.US)
-        val sb = StringBuilder("date,time,invoice_no,bill_id,token,customer,customer_phone,order_type,channel,payment,items,sub_total,discount,taxable_value,cgst,sgst,total,status,void_reason,packing,due\n")
+        val sb = StringBuilder("date,time,invoice_no,bill_id,token,customer,customer_phone,order_type,channel,payment,items,sub_total,discount," +
+            "taxable_value,cgst,sgst,total,status,void_reason,packing,due\n")
         for (s in Sales.between(c, from, to).sortedBy { it.time }) {
             val g = Escpos.gst(shop, s)
             val half = g.tax / 2

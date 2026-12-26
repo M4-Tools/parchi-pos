@@ -1,16 +1,13 @@
 package com.parchipos.app
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.content.Intent
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -31,7 +28,7 @@ import java.util.Locale
  * list (to tick off against the platform's statement), a CSV, and the place
  * to record the money that arrived.
  */
-class PayoutsActivity : Activity() {
+class PayoutsActivity : ParchiActivity() {
 
     private lateinit var root: LinearLayout
     /** The platform, or the one restaurant listing on it, being looked at. */
@@ -71,7 +68,7 @@ class PayoutsActivity : Activity() {
             val on = a.key == account.key
             chips.addView(TextView(this).apply {
                 text = (if (on) "✓ " else "") + (a.listing?.let { it.name + "\n" + Channels.label(this@PayoutsActivity, a.channel) } ?: Channels.label(this@PayoutsActivity, a.channel))
-                Type.scaled(this, if (accounts.any { it.listing != null }) 13f else 15f)
+                Type.size(this, if (accounts.any { it.listing != null }) Type.Role.META else Type.Role.TITLE)
                 gravity = Gravity.CENTER; maxLines = 2
                 setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
                 setBackgroundResource(if (on) R.drawable.chip_selected else R.drawable.chip)
@@ -87,13 +84,13 @@ class PayoutsActivity : Activity() {
         card(getString(R.string.section_listings, Channels.label(this, channel))).apply {
             val listings = Payouts.listings(this@PayoutsActivity, channel)
             addView(text(if (listings.isEmpty()) getString(R.string.listings_none, Channels.label(this@PayoutsActivity, channel))
-                else listings.joinToString("\n") { it.name }, 14f, if (listings.isEmpty()) R.color.ink_faint else R.color.ink))
+                else listings.joinToString("\n") { it.name }, Type.Role.BODY, if (listings.isEmpty()) R.color.ink_faint else R.color.ink))
             addView(button(getString(R.string.btn_manage_listings)) { manageListings() })
         }
 
         // Terms.
         card(getString(R.string.section_payout_terms_of, label(account))).apply {
-            addView(text(termsLine(terms), 14f, R.color.ink_soft))
+            addView(text(termsLine(terms), Type.Role.BODY, R.color.ink_soft))
             // Grow Maxx (ads): one tap on or off; every week's expected payout follows.
             if (terms.adsPct > 0) addView(button(getString(if (terms.adsOn) R.string.ads_switch_on else R.string.ads_switch_off, pct(terms.adsPct))) {
                 Shared.edit(this@PayoutsActivity, Shared.Group.PAYOUTS) {
@@ -109,7 +106,7 @@ class PayoutsActivity : Activity() {
         // Packing: the same rules on every platform; the till adds them up for each order.
         card(getString(R.string.section_packing)).apply {
             val rules = Payouts.packingRules(this@PayoutsActivity)
-            if (rules.isEmpty()) addView(text(getString(R.string.packing_none), 14f, R.color.ink_faint))
+            if (rules.isEmpty()) addView(text(getString(R.string.packing_none), Type.Role.BODY, R.color.ink_faint))
             rules.forEachIndexed { i, r ->
                 addView(LinearLayout(this@PayoutsActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -117,8 +114,9 @@ class PayoutsActivity : Activity() {
                     minimumHeight = dp(48)
                     setBackgroundResource(R.drawable.row_bg)
                     setOnClickListener { editPackingRule(i) }
-                    addView(text(r.category.ifBlank { getString(R.string.packing_every_item) }, 15f, R.color.ink, bold = true), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(text(getString(if (r.perItem) R.string.packing_per_item else R.string.packing_per_order, MainActivity.rs(r.amount)), 15f, R.color.ink))
+                    addView(text(r.category.ifBlank { getString(R.string.packing_every_item) }, Type.Role.TITLE, R.color.ink, bold = true),
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(text(getString(if (r.perItem) R.string.packing_per_item else R.string.packing_per_order, MainActivity.rs(r.amount)), Type.Role.TITLE, R.color.ink))
                 })
             }
             addView(button(getString(R.string.btn_add_packing)) { editPackingRule(null) })
@@ -129,17 +127,17 @@ class PayoutsActivity : Activity() {
         val due = weeks.filter { it.received == null && it.due <= today && it.expected.payout > 0 }
         val received = weeks.filter { it.received != null }
         card(getString(R.string.section_payout_status)).apply {
-            addView(text(MainActivity.rs(due.sumOf { it.expected.payout }), 30f, R.color.ink, bold = true))
-            addView(text(resources.getQuantityString(R.plurals.weeks_awaiting, due.size, due.size), 14f, R.color.ink_soft))
+            addView(text(MainActivity.rs(due.sumOf { it.expected.payout }), Type.Role.SCREEN, R.color.ink, bold = true))
+            addView(text(resources.getQuantityString(R.plurals.weeks_awaiting, due.size, due.size), Type.Role.BODY, R.color.ink_soft))
             if (received.isNotEmpty()) {
                 val diff = Payouts.r2(received.sumOf { it.difference ?: 0.0 })
-                addView(text(getString(R.string.payout_total_difference, signed(diff)), 14f, diffColour(diff)))
+                addView(text(getString(R.string.payout_total_difference, signed(diff)), Type.Role.BODY, diffColour(diff)))
             }
         }
 
         // Weeks.
         card(getString(R.string.section_payout_weeks)).apply {
-            if (weeks.isEmpty()) addView(text(getString(R.string.no_platform_orders, label(account)), 14f, R.color.ink_faint))
+            if (weeks.isEmpty()) addView(text(getString(R.string.no_platform_orders, label(account)), Type.Role.BODY, R.color.ink_faint))
             weeks.forEach { w -> addView(weekRow(w, today)) }
         }
     }
@@ -153,7 +151,7 @@ class PayoutsActivity : Activity() {
         if (t.adsPct > 0) getString(if (t.adsOn) R.string.terms_ads_on else R.string.terms_ads_off, pct(t.adsPct),
             if (t.adsFrom.length == 8) "${t.adsFrom.takeLast(2)}/${t.adsFrom.substring(4, 6)}/${t.adsFrom.take(4)}" else "-") else null,
         getString(R.string.terms_discount_share, pct(t.restaurantDiscountSharePct)),
-        getString(R.string.terms_cycle, dayName(t.weekStart), t.payoutAfterDays),
+        resources.getQuantityString(R.plurals.terms_cycle, t.payoutAfterDays, dayName(t.weekStart), t.payoutAfterDays),
     ).joinToString("\n")
 
     private fun weekRow(w: Payouts.Week, today: Long): View {
@@ -166,11 +164,11 @@ class PayoutsActivity : Activity() {
             setOnClickListener { weekDetail(w) }
         }
         val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        left.addView(text(range(w), 15f, R.color.ink, bold = true))
+        left.addView(text(range(w), Type.Role.TITLE, R.color.ink, bold = true))
         val live = w.orders.count { !it.voided }
         left.addView(text(listOf(resources.getQuantityString(R.plurals.n_orders, live, live),
             getString(R.string.payout_expected, MainActivity.rs(w.expected.payout)),
-            getString(R.string.payout_due_on, short(w.due))).joinToString("  ·  "), 13f, R.color.ink_soft))
+            getString(R.string.payout_due_on, short(w.due))).joinToString("  ·  "), Type.Role.META, R.color.ink_soft))
         row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val r = w.received
         val (status, colour) = when {
@@ -178,7 +176,8 @@ class PayoutsActivity : Activity() {
             w.due <= today -> getString(R.string.payout_status_due) to R.color.warn
             else -> getString(R.string.payout_status_not_due) to R.color.ink_faint
         }
-        row.addView(text(status, 14f, colour, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        row.addView(text(status, Type.Role.BODY, colour, bold = true).apply { gravity = Gravity.END },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
         return row
     }
 
@@ -217,7 +216,7 @@ class PayoutsActivity : Activity() {
             getString(R.string.btn_payout_orders, w.orders.size - voided),
             getString(R.string.btn_share_payout_csv),
         ) + (if (w.received != null) arrayOf(getString(R.string.btn_clear_payout)) else emptyArray())
-        val header = text(title + "\n\n" + lines, 15f, R.color.ink).apply { maxLines = Int.MAX_VALUE; setPadding(dp(24), dp(20), dp(24), dp(8)) }
+        val header = text(title + "\n\n" + lines, Type.Role.TITLE, R.color.ink).apply { maxLines = Int.MAX_VALUE; setPadding(dp(24), dp(20), dp(24), dp(8)) }
         AlertDialog.Builder(this)
             .setCustomTitle(header)
             .setItems(items) { _, which ->
@@ -255,7 +254,7 @@ class PayoutsActivity : Activity() {
 
     private fun recordPayout(w: Payouts.Week) {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
-        box.addView(text(getString(R.string.payout_expected, MainActivity.rs(w.expected.payout)), 14f, R.color.ink_soft))
+        box.addView(text(getString(R.string.payout_expected, MainActivity.rs(w.expected.payout)), Type.Role.BODY, R.color.ink_soft))
         val amount = field(getString(R.string.label_amount_received), number = true).also { box.addView(it) }
         w.received?.let { amount.setText(Sales.money(it.amount).removeSuffix(".00")) }
         // Penalties, refunds or a deduction carried over, as the statement lists them: minus takes off.
@@ -266,7 +265,7 @@ class PayoutsActivity : Activity() {
             box.addView(this)
         }
         var on = w.received?.on ?: System.currentTimeMillis()
-        val date = button(getString(R.string.payout_received_on, short(on))) {}
+        val date = button(getString(R.string.payout_received_on, short(on)))
         date.setOnClickListener {
             val c = Calendar.getInstance().apply { timeInMillis = on }
             DatePickerDialog(this, { _, y, m, d ->
@@ -332,13 +331,13 @@ class PayoutsActivity : Activity() {
         box.addView(TextView(this, null, 0, R.style.FieldLabel).apply { text = getString(R.string.terms_label_week_start) })
         val days = listOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)
         var weekStart = t.weekStart
-        val dayBtn = button(dayName(weekStart)) {}
+        val dayBtn = button(dayName(weekStart))
         dayBtn.setOnClickListener {
             AlertDialog.Builder(this).setItems(days.map(::dayName).toTypedArray()) { _, i -> weekStart = days[i]; dayBtn.text = dayName(weekStart) }.show()
         }
         box.addView(dayBtn)
         val after = num(R.string.terms_label_after_days, t.payoutAfterDays.toDouble())
-        box.addView(text(getString(R.string.terms_help), 12f, R.color.ink_faint).apply { maxLines = Int.MAX_VALUE; setPadding(0, dp(8), 0, 0) })
+        box.addView(text(getString(R.string.terms_help), Type.Role.LABEL, R.color.ink_faint).apply { maxLines = Int.MAX_VALUE; setPadding(0, dp(8), 0, 0) })
 
         val d = AlertDialog.Builder(this)
             .setTitle(getString(R.string.title_terms, label(account)))
@@ -412,7 +411,7 @@ class PayoutsActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
             addView(name)
-            if (old == null && list.isEmpty()) addView(text(getString(R.string.listing_first_hint), 13f, R.color.ink_faint).apply { maxLines = Int.MAX_VALUE })
+            if (old == null && list.isEmpty()) addView(text(getString(R.string.listing_first_hint), Type.Role.META, R.color.ink_faint).apply { maxLines = Int.MAX_VALUE })
         }
         val b = AlertDialog.Builder(this)
             .setTitle(if (old == null) R.string.btn_add_listing else R.string.title_edit_listing)
@@ -489,17 +488,8 @@ class PayoutsActivity : Activity() {
         return c
     }
 
-    private fun text(s: String, size: Float, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        text = s; Type.scaled(this, size); setTextColor(getColor(colour))
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; Type.size(this, Type.Role.TITLE)
-        setTextColor(getColor(R.color.ink))
-        setBackgroundResource(R.drawable.btn_secondary)
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) }
+    private fun button(label: String, onClick: () -> Unit = {}) = Ui.button(this, label, role = Type.Role.TITLE, onClick = onClick).apply {
+        layoutParams = Ui.fullWidth(context, top = 10)
     }
 
     private fun field(hint: String, number: Boolean) = EditText(this).apply {
@@ -519,5 +509,4 @@ class PayoutsActivity : Activity() {
         else -> "−" + MainActivity.rs(-n)
     }
     private fun diffColour(n: Double) = if (Math.abs(n) < 0.01) R.color.accent else if (n < 0) R.color.danger else R.color.warn
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

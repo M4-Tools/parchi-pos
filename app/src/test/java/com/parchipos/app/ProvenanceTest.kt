@@ -42,7 +42,8 @@ class ProvenanceTest {
                 // An empty account: everything pushed is taken, and the first download finds nothing.
                 val msgs = JSONObject(body ?: "{}").optJSONArray("messages") ?: JSONArray()
                 val changes = (0 until msgs.length()).map { msgs.getJSONObject(it) }.firstOrNull { it.optString("type") == "push" }?.getJSONArray("changes") ?: JSONArray()
-                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id", it.getString("id")).put("seq", i + 1)) } }
+                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id",
+                    it.getString("id")).put("seq", i + 1)) } }
                 val reply = JSONObject().put("protocol", 1).put("messages", JSONArray()
                     .put(JSONObject().put("type", "hello").put("serverTime", System.currentTimeMillis()).put("invoiceSerials", JSONObject()))
                     .put(JSONObject().put("type", "ack").put("results", acks))
@@ -97,7 +98,8 @@ class ProvenanceTest {
             record("bill", "demoA-1", Bills.toData(sale("demoA-1", t0 - 86_400_000, "A", demo.deviceId, "Counter"), null), 10, demo.outletId, demo.deviceId),
             record("bill", "demoA-2", Bills.toData(sale("demoA-2", t0 - 3_600_000, "A", demo.deviceId, "Counter"), null), 11, demo.outletId, demo.deviceId),
             record("bill", "demoB-1", Bills.toData(sale("demoB-1", t0 - 7_200_000, "B", "dev_slotB", "Window"), null), 12, demo.outletId, "dev_slotB"),
-            record("receipt", "rcp-demo", Receipts.toData(Receipt(uid = "rcp-demo", time = t0, customer = "Ramesh Gupta", amount = 250.0, deviceId = "dev_slotB"), null), 13, demo.outletId, "dev_slotB"),
+            record("receipt", "rcp-demo", Receipts.toData(Receipt(uid = "rcp-demo", time = t0, customer = "Ramesh Gupta", amount = 250.0, deviceId = "dev_slotB"), null), 13,
+                demo.outletId, "dev_slotB"),
             record("category", "cat_demo", JSONObject().put("name", "Waffles").put("sort", 1), 14),
             record("menuItem", "itm_demo", JSONObject().put("name", "Biscoff Waffle").put("price", 12900).put("categoryId", "cat_demo").put("sort", 1), 15),
             record("staff", "usr_anil", JSONObject().put("name", "Anil").put("role", "owner").put("active", true), 16),

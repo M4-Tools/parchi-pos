@@ -151,7 +151,8 @@ class HeldOrdersTest {
 
     @Test fun aTablesRoundComesBackWithItsTableOnly() {
         connect()
-        fun table(id: String, name: String) = Store.saveRecord(c, Store.Rec("table", id, JSONObject().put("name", name).put("area", "Inside").put("seats", 4).put("sort", 1).put("active", true), outletId = "out_1", seq = 3))
+        fun table(id: String, name: String) = Store.saveRecord(c, Store.Rec("table", id,
+            JSONObject().put("name", name).put("area", "Inside").put("seats", 4).put("sort", 1).put("active", true), outletId = "out_1", seq = 3))
         table("t1", "T1"); table("t2", "T2")
         val (t1, t2) = Tables.tables(c).let { l -> l.first { it.id == "t1" } to l.first { it.id == "t2" } }
         start(MainActivity.forTable(c, t1, null, 2))

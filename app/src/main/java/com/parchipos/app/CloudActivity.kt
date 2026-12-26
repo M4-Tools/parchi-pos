@@ -1,6 +1,5 @@
 package com.parchipos.app
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
@@ -11,7 +10,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,7 +70,7 @@ class CloudActivity : ParchiActivity() {
             findViewById<View>(R.id.problemsCard).visibility = View.GONE
             val up = CloudSetup.pendingUpload(this)
             findViewById<TextView>(R.id.uploadNote).text = (if (up.bills + up.payments == 0) getString(R.string.connect_nothing)
-                else getString(R.string.connect_upload, up.bills, up.payments, dayText(up.firstDay), dayText(up.lastDay))) +
+                else getString(R.string.connect_upload, bills(up.bills), payments(up.payments), dayText(up.firstDay), dayText(up.lastDay))) +
                 if (Prefs.syncKey(this).isNotEmpty()) "\n\n" + getString(R.string.connect_stops_icecreamos) else ""
             findViewById<TextView>(R.id.serverLine).text = getString(R.string.server_line, server.removePrefix("https://"))
             return
@@ -244,14 +242,15 @@ class CloudActivity : ParchiActivity() {
         val staff = CloudSetup.staff(this)
         val roles = if (staff.any { it.role == "owner" }) Manager.OWNERS else Manager.MANAGERS
         if (Cloud.status(this).state == Cloud.State.REMOVED || staff.isEmpty()) disconnectNow()
-        else Manager.askPin(this, getString(if (roles == Manager.OWNERS) R.string.title_owner_pin else R.string.title_pin), getString(R.string.disconnect_needs_owner), roles) { _, _ -> disconnectNow() }
+        else Manager.askPin(this, getString(if (roles == Manager.OWNERS) R.string.title_owner_pin else R.string.title_pin), getString(R.string.disconnect_needs_owner),
+            roles) { _, _ -> disconnectNow() }
     }
 
     private fun disconnectNow() {
         val me = Cloud.me(this) ?: return
         val waiting = Store.outboxCount(this)
         val l = CloudSetup.leaving(this)
-        val msg = getString(R.string.disconnect_confirm, me.accountName, l.bills, l.payments, l.otherBills, l.otherPayments) +
+        val msg = getString(R.string.disconnect_confirm, me.accountName, bills(l.bills), payments(l.payments), bills(l.otherBills), payments(l.otherPayments)) +
             if (waiting > 0) "\n\n" + resources.getQuantityString(R.plurals.disconnect_waiting, waiting, waiting) else ""
         AlertDialog.Builder(this)
             .setMessage(msg)
@@ -270,14 +269,14 @@ class CloudActivity : ParchiActivity() {
         return try { SimpleDateFormat("d MMM", Locale.getDefault()).format(SimpleDateFormat("yyyyMMdd", Locale.US).parse(day)!!) } catch (_: Exception) { day }
     }
 
+    private fun bills(n: Int) = resources.getQuantityString(R.plurals.n_bills, n, n)
+
+    private fun payments(n: Int) = resources.getQuantityString(R.plurals.n_dues_payments, n, n)
+
     private fun offsetText(ms: Long): String {
         val m = Math.abs(ms) / 60_000
         return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
     }
-
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun ago(t: Long): String {
         val m = ((Cloud.now(this) - t) / 60_000).coerceAtLeast(0)

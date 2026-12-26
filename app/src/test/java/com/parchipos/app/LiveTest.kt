@@ -155,7 +155,8 @@ class LiveTest {
         val data = JSONObject().put("billNo", "261128-B001").put("token", 1).put("letter", "B").put("day", "20261128").put("time", System.currentTimeMillis())
             .put("deviceId", "dev_window").put("origin", "Window").put("payment", "UPI").put("lines", JSONArray().put(JSONObject().put("name", "Kulfi").put("price", 6000).put("qty", 1)))
         server.send(server.envelope(JSONObject().put("type", "live").put("records", JSONArray().put(
-            JSONObject().put("kind", "bill").put("id", "bill-window-1").put("outletId", "out_main").put("seq", 7).put("updatedAt", 1L).put("deleted", false).put("byDevice", "dev_window").put("data", data),
+            JSONObject().put("kind", "bill").put("id", "bill-window-1").put("outletId", "out_main").put("seq", 7).put("updatedAt", 1L).put("deleted", false).put("byDevice",
+                "dev_window").put("data", data),
         ))))
         waitFor("the live bill") { Store.bill(c, "bill-window-1") != null }
         assertEquals("UPI", Store.bill(c, "bill-window-1")!!.payment)

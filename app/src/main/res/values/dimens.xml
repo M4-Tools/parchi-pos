@@ -9,6 +9,8 @@
       size also follows the phone's font-size setting.
     -->
     <dimen name="type_figure">34sp</dimen>  <!-- the day's total -->
+    <dimen name="type_screen">24sp</dimen>  <!-- a screen's name -->
+    <dimen name="type_heading">20sp</dimen> <!-- a KOT's or table's name, an amount being typed -->
     <dimen name="type_amount">15sp</dimen>  <!-- a bill's or tile's rupees -->
     <dimen name="type_title">14sp</dimen>   <!-- a row's first line, a bill's token -->
     <dimen name="type_body">14sp</dimen>    <!-- summary rows, items sold -->

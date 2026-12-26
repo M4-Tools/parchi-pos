@@ -2,9 +2,7 @@ package com.parchipos.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Intent
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -93,17 +91,18 @@ class OrderActivity : ParchiActivity() {
 
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(smallButton(getString(R.string.btn_back_tables)) { finish() })
-        top.addView(text(name, 30f).apply { typeface = Fonts.display(this@OrderActivity); setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(text(name, Type.Role.SCREEN).apply { typeface = Fonts.display(this@OrderActivity)
+            setPadding(dp(12), 0, 0, 0) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         body.addView(top)
         val covers = p.orders.sumOf { it.covers ?: 0 }
         body.addView(text(getString(R.string.order_opened, time(p.root.openedAt), deviceName(p.root.deviceId)) + "   ·   " +
-            (if (covers > 0) resources.getQuantityString(R.plurals.order_guests, covers, covers) else getString(R.string.order_guests_none)), 14f, R.color.ink_soft).apply {
+            (if (covers > 0) resources.getQuantityString(R.plurals.order_guests, covers, covers) else getString(R.string.order_guests_none)), Type.Role.BODY, R.color.ink_soft).apply {
             setPadding(0, dp(4), 0, dp(8))
             setOnClickListener { if (p.root.open) askGuests(p) }
         })
         p.orders.filter { it.id != p.root.id }.forEach { m ->
             val from = Tables.tables(this, includeOff = true).find { it.id == m.tableId }?.name
-            body.addView(text(getString(R.string.order_merged_in, from ?: "?"), 13f, R.color.ink_soft))
+            body.addView(text(getString(R.string.order_merged_in, from ?: "?"), Type.Role.META, R.color.ink_soft))
         }
 
         val unsettled = p.bills.filter { it.unsettled && !it.voided }
@@ -131,28 +130,29 @@ class OrderActivity : ParchiActivity() {
         if (net.isNotEmpty()) {
             body.addView(heading(getString(R.string.order_so_far)))
             net.forEach { body.addView(lineRow(it.line.copy(qty = it.qty), struck = false)) }
-            body.addView(text(net.sumOf { it.qty }.let { n -> resources.getQuantityString(R.plurals.order_total, n, n, MainActivity.rs(net.sumOf { it.amount })) }, 22f).apply {
+            body.addView(text(net.sumOf { it.qty }.let { n -> resources.getQuantityString(R.plurals.order_total, n, n, MainActivity.rs(net.sumOf { it.amount })) }, Type.Role.HEADING).apply {
                 typeface = Fonts.display(this@OrderActivity)
                 gravity = Gravity.END; setPadding(0, dp(10), 0, 0)
             })
         }
 
         // Then every round, oldest first, each as the kitchen got it; folded while there is a "So far".
-        if (p.rounds.isEmpty()) body.addView(text(getString(R.string.order_empty), 15f, R.color.ink_soft).apply { setPadding(0, dp(16), 0, 0) })
+        if (p.rounds.isEmpty()) body.addView(text(getString(R.string.order_empty), Type.Role.TITLE, R.color.ink_soft).apply { setPadding(0, dp(16), 0, 0) })
         else {
             val open = showRounds ?: net.isEmpty()
-            body.addView(text(getString(if (open) R.string.rounds_hide else R.string.rounds_show, p.rounds.size), 14f, R.color.accent, bold = true).apply {
+            body.addView(text(getString(if (open) R.string.rounds_hide else R.string.rounds_show, p.rounds.size), Type.Role.BODY, R.color.accent, bold = true).apply {
                 setPadding(0, dp(22), 0, dp(6))
                 setOnClickListener { showRounds = !open; render() }
             })
             if (open) {
-                if (p.root.open && p.rounds.any { r -> r !in p.unbilled || r.lines.any { it.qty > 0 } }) body.addView(text(getString(R.string.rounds_takeback_hint), 13f, R.color.ink_faint))
+                if (p.root.open && p.rounds.any { r -> r !in p.unbilled || r.lines.any { it.qty > 0 } }) body.addView(text(getString(R.string.rounds_takeback_hint), Type.Role.META, R.color.ink_faint))
                 var no = 0
                 for (r in p.rounds) {
                     val back = r.lines.all { it.qty < 0 }
                     if (!back) no++
                     val head = if (back) getString(R.string.round_takeback, time(r.time), r.origin) else getString(R.string.round_header, no, time(r.time), r.origin)
-                    body.addView(heading(head + (if (!r.synced) "   " + getString(R.string.round_unsynced) else "") + (if (waiting.any { it.id == r.id }) "   " + getString(R.string.round_no_kot) else "")))
+                    body.addView(heading(head + (if (!r.synced) "   " + getString(R.string.round_unsynced) else "") +
+                        (if (waiting.any { it.id == r.id }) "   " + getString(R.string.round_no_kot) else "")))
                     val onBill = r !in p.unbilled
                     r.lines.forEachIndexed { i, l ->
                         val row = lineRow(l, struck = l.qty < 0)
@@ -162,23 +162,23 @@ class OrderActivity : ParchiActivity() {
                 }
             }
         }
-        if (over) body.addView(text(getString(R.string.order_overcancelled), 13f, R.color.danger).apply { setPadding(0, dp(8), 0, 0) })
+        if (over) body.addView(text(getString(R.string.order_overcancelled), Type.Role.META, R.color.danger).apply { setPadding(0, dp(8), 0, 0) })
 
         // What can be done now.
         when {
             p.root.open -> {
                 action(getString(R.string.btn_order_add_items), primary = false) { startActivity(p.table?.let { MainActivity.forTable(this, it, p.root.id, null) }) }
-                if (net.isNotEmpty()) action(getString(R.string.btn_print_bill), primary = true) { printBill(p, name) }
+                if (net.isNotEmpty()) action(getString(R.string.btn_print_bill), primary = true) { printBill(name) }
                 action(getString(R.string.btn_more), primary = false) { more(p, name) }
             }
             unsettled.isNotEmpty() -> {
-                action(getString(R.string.btn_reopen), primary = false) { reopen(p, name, unsettled.last()) }
-                if (p.unbilled.isNotEmpty()) action(getString(R.string.btn_bill_rest), primary = false) { printBill(p, name) }
+                action(getString(R.string.btn_reopen), primary = false) { reopen(name, unsettled.last()) }
+                if (p.unbilled.isNotEmpty()) action(getString(R.string.btn_bill_rest), primary = false) { printBill(name) }
                 action(getString(R.string.btn_settle), primary = true) { TableUi.settle(this, unsettled.first(), name) { render() } }
             }
             billed && p.unbilled.isNotEmpty() -> {
-                p.bills.lastOrNull { !it.voided }?.let { b -> action(getString(R.string.btn_reopen), primary = false) { reopen(p, name, b) } }
-                action(getString(R.string.btn_bill_rest), primary = true) { printBill(p, name) }
+                p.bills.lastOrNull { !it.voided }?.let { b -> action(getString(R.string.btn_reopen), primary = false) { reopen(name, b) } }
+                action(getString(R.string.btn_bill_rest), primary = true) { printBill(name) }
             }
         }
     }
@@ -210,7 +210,7 @@ class OrderActivity : ParchiActivity() {
      * The bill: sync first so every device's rounds are in, then a preview with the
      * discount and the outlet's service charge (which the guest may refuse), then print.
      */
-    private fun printBill(p: Party, name: String) {
+    private fun printBill(name: String) {
         Toast.makeText(this, R.string.syncing_first, Toast.LENGTH_SHORT).show()
         thread {
             val err = SyncEngine.runOnce(this)
@@ -242,7 +242,7 @@ class OrderActivity : ParchiActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
         // Laid out like the slip: items and amounts in two columns, the total in the display face.
         val figures = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun row(tag: String, left: String, right: String, size: Float = 15f, colour: Int = R.color.ink, display: Boolean = false, top: Int = 0) {
+        fun row(tag: String, left: String, right: String, size: Type.Role = Type.Role.TITLE, colour: Int = R.color.ink, display: Boolean = false, top: Int = 0) {
             figures.addView(LinearLayout(this).apply {
                 this.tag = "fig:$tag"
                 orientation = LinearLayout.HORIZONTAL
@@ -259,7 +259,7 @@ class OrderActivity : ParchiActivity() {
             if (discount > 0) row("discount", getString(R.string.figure_discount) + (if (reason.isNotBlank()) " · $reason" else ""), "−" + MainActivity.rs(discount), colour = R.color.ink_soft)
             if (pct > 0) row("service", getString(R.string.bill_service_charge, label, Sales.money(pct).removeSuffix(".00")), MainActivity.rs(sale.serviceCharge), colour = R.color.ink_soft)
             else if (outletPct > 0) row("service", getString(R.string.bill_service_off), "", colour = R.color.ink_faint)
-            row("total", getString(R.string.figure_total), MainActivity.rs(sale.total), size = 22f, display = true, top = 10)
+            row("total", getString(R.string.figure_total), MainActivity.rs(sale.total), size = Type.Role.HEADING, display = true, top = 10)
         }
         draw()
         box.addView(figures)
@@ -302,7 +302,8 @@ class OrderActivity : ParchiActivity() {
                 val sale = Tables.bill(this, p.root, name, net, p.unbilled.map { it.id }, discount, reason, pct, approvals,
                     customer = guestName.text.toString().trim(), customerPhone = Contacts.normalize(guestPhone.text.toString()))
                 Printer.sale(this, sale, true, false) { failed ->
-                    if (failed.isNotEmpty() && !isFinishing) Toast.makeText(this, getString(R.string.reprint_failed, failed.joinToString("; ") { "${it.printer}: ${it.reason}" }), Toast.LENGTH_LONG).show()
+                    if (failed.isNotEmpty() && !isFinishing) Toast.makeText(this,
+                        getString(R.string.reprint_failed, failed.joinToString("; ") { "${it.printer}: ${it.reason}" }), Toast.LENGTH_LONG).show()
                 }
                 Toast.makeText(this, getString(R.string.bill_printed, name), Toast.LENGTH_LONG).show()
                 Sync.kick(this)
@@ -351,7 +352,8 @@ class OrderActivity : ParchiActivity() {
                         // Never sent to the kitchen: it just won't be on the KOT, so there is nothing to cancel there.
                         val unsent = Kot.pending(this, party()?.rounds ?: p.rounds).any { it.id == r.id }
                         val round = Tables.takeBack(this, p.root.id, r, idx, n, reason, approval)
-                        if (!unsent) Printer.round(this, name, round, 0, null) { err -> if (err != null) Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show() }
+                        if (!unsent) Printer.round(this, name, round, 0,
+                            null) { err -> if (err != null) Toast.makeText(this, getString(R.string.kitchen_print_failed, name, err), Toast.LENGTH_LONG).show() }
                         Toast.makeText(this, getString(R.string.taken_back, l.name), Toast.LENGTH_SHORT).show()
                         Sync.kick(this)
                         render()
@@ -399,7 +401,8 @@ class OrderActivity : ParchiActivity() {
 
     private fun askGuests(p: Party) {
         val input = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(p.root.covers?.toString() ?: ""); selectAll() }
-        val box = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+        val box = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
         AlertDialog.Builder(this).setTitle(getString(R.string.covers_title, p.table?.name ?: "")).setView(box)
             .setPositiveButton(R.string.btn_ok) { _, _ ->
                 Tables.setCovers(this, p.root, input.text.toString().trim().toIntOrNull()?.takeIf { it in 1..999 })
@@ -435,7 +438,7 @@ class OrderActivity : ParchiActivity() {
         if (p.rounds.isEmpty()) go(null) else Manager.approve(this, Rules.CANCEL_SENT) { go(it) }
     }
 
-    private fun reopen(p: Party, name: String, bill: Sale) {
+    private fun reopen(name: String, bill: Sale) {
         Manager.approve(this, Rules.REOPEN_BILL) { approval ->
             AlertDialog.Builder(this)
                 .setTitle(getString(R.string.reopen_title, name))
@@ -461,19 +464,14 @@ class OrderActivity : ParchiActivity() {
             setBackgroundResource(R.drawable.row_bg_plain)
         }
         val label = "${Math.abs(l.qty)} × ${l.name}" + (if (l.note.isNotBlank()) "  ·  ${l.note}" else "") + (if (l.reason.isNotBlank()) "  ·  ${l.reason}" else "")
-        row.addView(text(label, 15f, if (struck) R.color.danger else R.color.ink), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(text((if (l.qty < 0) "−" else "") + MainActivity.rs(Math.abs(l.price * l.qty)), 15f, if (struck) R.color.danger else R.color.ink))
+        row.addView(text(label, Type.Role.TITLE, if (struck) R.color.danger else R.color.ink), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(text((if (l.qty < 0) "−" else "") + MainActivity.rs(Math.abs(l.price * l.qty)), Type.Role.TITLE, if (struck) R.color.danger else R.color.ink))
         if (struck) for (i in 0 until row.childCount) (row.getChildAt(i) as TextView).paintFlags = Paint.STRIKE_THRU_TEXT_FLAG
         return row
     }
 
     /** A slip-style heading: small mono capitals. */
-    private fun heading(t: String) = TextView(this, null, 0, R.style.GridHeading).apply {
-        text = t
-        setPadding(0, dp(16), 0, dp(4))
-    }
-
-    private fun banner(t: String, colour: Int) = text(t, 14f, colour, bold = true).apply {
+    private fun banner(t: String, colour: Int) = text(t, Type.Role.BODY, colour, bold = true).apply {
         setPadding(dp(12), dp(10), dp(12), dp(10))
         setBackgroundResource(R.drawable.card)
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
@@ -500,30 +498,13 @@ class OrderActivity : ParchiActivity() {
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, if (primary) 1.4f else 1f).apply { if (actions.childCount > 0) marginStart = dp(8) })
     }
 
-    private fun smallButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        Type.size(this, Type.Role.BODY)
-        minHeight = 0; minimumHeight = 0
-        setTextColor(getColor(R.color.ink))
-        setBackgroundResource(R.drawable.btn_secondary)
-        setPadding(dp(12), 0, dp(12), 0)
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(8) }
-    }
-
-    private fun text(t: String, size: Float, colour: Int = R.color.ink, bold: Boolean = false) = TextView(this).apply {
-        text = t
-        Type.scaled(this, size)
-        setTextColor(getColor(colour))
-        if (bold) setTypeface(typeface, Typeface.BOLD)
+    private fun smallButton(label: String, onClick: () -> Unit) = Ui.button(this, label, onClick = onClick).apply {
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) }
     }
 
     private fun deviceName(id: String?) = Cloud.phones(this).find { it.id == id }?.name ?: ""
 
     private fun time(t: Long) = SimpleDateFormat("HH:mm", Locale.US).format(Date(t))
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         const val EXTRA_ORDER = "order"
@@ -561,8 +542,9 @@ object TableUi {
                     hint = a.getString(R.string.settle_customer)
                     inputType = InputType.TYPE_TEXT_FLAG_CAP_WORDS
                 }
-                val pad = (24 * a.resources.displayMetrics.density).toInt()
-                val box = LinearLayout(a).apply { setPadding(pad, pad / 3, pad, 0); addView(who, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+                val pad = a.dp(24)
+                val box = LinearLayout(a).apply { setPadding(pad, pad / 3, pad, 0)
+                    addView(who, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
                 val d = AlertDialog.Builder(a).setTitle(R.string.settle_customer).setView(box)
                     .setPositiveButton(R.string.btn_settle, null).setNegativeButton(android.R.string.cancel, null).create()
                 d.show()

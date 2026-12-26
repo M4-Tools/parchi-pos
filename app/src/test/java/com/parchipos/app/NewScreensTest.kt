@@ -71,7 +71,8 @@ class NewScreensTest {
             assertTrue("$where: \"${b.text}\" needs ${l.height}px, has ${b.height - b.paddingTop - b.paddingBottom}", l.height <= b.height - b.compoundPaddingTop - b.compoundPaddingBottom)
             assertTrue("$where: \"${b.text}\" is shortened", (0 until l.lineCount).all { l.getEllipsisCount(it) == 0 })
             // A word broken over two lines reads as cut off.
-            for (i in 0 until l.lineCount - 1) assertTrue("$where: \"${b.text}\" breaks inside a word", l.getLineEnd(i).let { e -> b.text[e - 1] == ' ' || b.text[e] == ' ' || b.text[e - 1] == '/' || b.text[e - 1] == '-' })
+            for (i in 0 until l.lineCount - 1) assertTrue("$where: \"${b.text}\" breaks inside a word",
+                l.getLineEnd(i).let { e -> b.text[e - 1] == ' ' || b.text[e] == ' ' || b.text[e - 1] == '/' || b.text[e - 1] == '-' })
             val at = IntArray(2).also(b::getLocationInWindow)
             assertTrue("$where: \"${b.text}\" runs off the side", at[0] >= 0 && at[0] + b.width <= root.width)
         }
@@ -159,6 +160,14 @@ class NewScreensTest {
         assertEquals("Cash received (₹)", all.filterIsInstance<TextView>().single { it.labelFor == field.id && field.id != View.NO_ID }.text.toString())
         field.setText("50")
         assertTrue(all.filterIsInstance<TextView>().any { it.text.toString() == "Cash received (₹)" && it.isShown })
+    }
+
+    /** The app lock and the manager's idle clock live in [ParchiActivity]: a screen outside it stays open when the app locks. */
+    @Test fun theLockCoversEveryScreen() {
+        val all = c.packageManager.getPackageInfo(c.packageName, android.content.pm.PackageManager.GET_ACTIVITIES).activities!!
+            .map { it.name }.filter { it.startsWith("com.parchipos.app.") && !it.endsWith(".LockActivity") }
+        assertTrue(all.size >= 15)
+        assertEquals(emptyList<String>(), all.filterNot { ParchiActivity::class.java.isAssignableFrom(Class.forName(it)) })
     }
 
     @Test fun staffSeeNoOtherProductsNames() {

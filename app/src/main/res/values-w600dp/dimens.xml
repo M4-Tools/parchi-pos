@@ -2,6 +2,8 @@
 <resources>
     <!-- An open fold, a tablet, a phone on its side. The scale is explained in values/dimens.xml. -->
     <dimen name="type_figure">46sp</dimen>
+    <dimen name="type_screen">28sp</dimen>
+    <dimen name="type_heading">24sp</dimen>
     <dimen name="type_amount">17sp</dimen>
     <dimen name="type_title">16sp</dimen>
     <dimen name="type_body">15sp</dimen>

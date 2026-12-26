@@ -18,7 +18,7 @@ object Dialogs {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setSingleLine(true)
         }
-        val pad = (24 * a.resources.displayMetrics.density).toInt()
+        val pad = a.dp(24)
         val box = LinearLayout(a).apply {
             setPadding(pad, pad / 3, pad, 0)
             addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))

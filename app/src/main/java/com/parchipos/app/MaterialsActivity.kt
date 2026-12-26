@@ -1,7 +1,6 @@
 package com.parchipos.app
 
 import android.app.AlertDialog
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -78,7 +77,8 @@ class MaterialsActivity : ParchiActivity() {
         for (i in shown) {
             if (i.category != lastCat) {
                 lastCat = i.category
-                list.addView(TextView(this, null, 0, R.style.GridHeading).apply { text = i.category.ifBlank { getString(R.string.material_no_category) }.uppercase(Locale.ROOT); setPadding(0, dp(16), 0, dp(2)) })
+                list.addView(TextView(this, null, 0,
+                    R.style.GridHeading).apply { text = i.category.ifBlank { getString(R.string.material_no_category) }.uppercase(Locale.ROOT); setPadding(0, dp(16), 0, dp(2)) })
             }
             val lv = levels[i.id]
             val low = lv != null && (lv.low || lv.qty < 0)
@@ -96,8 +96,10 @@ class MaterialsActivity : ParchiActivity() {
                     if (i.reorder > 0) getString(R.string.material_reorder_at, Stock.qty(i.reorder), i.unit) else null,
                     costs[i.id]?.let { getString(R.string.material_last_price, MainActivity.rs(Math.round(it * 100) / 100.0), i.unit) },
                 ).joinToString("  ·  "), Type.Role.META, R.color.ink_soft))
-                if (i.packs.isNotEmpty()) addView(text(getString(R.string.material_packs, i.packs.joinToString(", ") { "${it.name} = ${Stock.qty(it.qty)} ${i.unit}" }), Type.Role.META, R.color.ink_soft))
-                usedIn[i.id]?.let { addView(text(getString(R.string.material_used_in, it.distinct().take(4).joinToString(", ") + if (it.distinct().size > 4) "…" else ""), Type.Role.LABEL, R.color.ink_faint)) }
+                if (i.packs.isNotEmpty()) addView(text(getString(R.string.material_packs, i.packs.joinToString(", ") { "${it.name} = ${Stock.qty(it.qty)} ${i.unit}" }),
+                    Type.Role.META, R.color.ink_soft))
+                usedIn[i.id]?.let { addView(text(getString(R.string.material_used_in, it.distinct().take(4).joinToString(", ") + if (it.distinct().size > 4) "…" else ""),
+                    Type.Role.LABEL, R.color.ink_faint)) }
                 setOnClickListener { edit(i) }
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
             })
@@ -140,7 +142,8 @@ class MaterialsActivity : ParchiActivity() {
             val pn = EditText(this).apply { hint = getString(R.string.hint_pack_name); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
             val pq = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
             AlertDialog.Builder(this).setTitle(R.string.material_add_pack)
-                .setView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); Ui.addField(this, getString(R.string.label_pack_name), pn); Ui.addField(this, getString(R.string.hint_pack_qty, unit), pq) })
+                .setView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+                    Ui.addField(this, getString(R.string.label_pack_name), pn); Ui.addField(this, getString(R.string.hint_pack_qty, unit), pq) })
                 .setPositiveButton(R.string.btn_ok) { _, _ ->
                     val q = pq.text.toString().trim().toDoubleOrNull()
                     if (pn.text.isNotBlank() && q != null && q > 0) { packs.add(Stock.Pack(pn.text.toString().trim().take(40), q)); show() }
@@ -179,14 +182,6 @@ class MaterialsActivity : ParchiActivity() {
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (save()) { d.dismiss(); render() } }
         d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { active = !active; if (save()) { d.dismiss(); render() } }
     }
-
-    private fun label(t: String) = text(t, Type.Role.LABEL, R.color.ink_soft).apply { setPadding(0, dp(10), 0, 0) }
-
-    private fun text(t: String, role: Type.Role, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; Type.size(this, role); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     companion object {
         const val EXTRA_ID = "material"

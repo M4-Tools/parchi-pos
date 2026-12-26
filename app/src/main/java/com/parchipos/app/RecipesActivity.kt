@@ -2,20 +2,17 @@ package com.parchipos.app
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -29,7 +26,6 @@ class RecipesActivity : ParchiActivity() {
 
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
-    private var pending: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +34,7 @@ class RecipesActivity : ParchiActivity() {
         root.addView(Ui.header(this, getString(R.string.title_recipes)))
         root.addView(text(getString(R.string.recipes_intro), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(4), 0, dp(4)) })
         root.addView(Ui.row(this, Ui.button(this, getString(R.string.btn_import_recipes)) { importCsv() },
-            Ui.button(this, getString(R.string.btn_export_recipes)) { export(Bom.toCsv(this), "recipes.csv") }), Ui.fullWidth(this))
+            Ui.button(this, getString(R.string.btn_export_recipes)) { saveCsv(Bom.toCsv(this), "recipes.csv") }), Ui.fullWidth(this))
         root.addView(Ui.button(this, getString(R.string.btn_recipe_changes)) { allChanges() }, Ui.fullWidth(this, top = 6))
         search = EditText(this, null, 0, R.style.Field).apply {
             hint = getString(R.string.hint_search_menu)
@@ -86,7 +82,8 @@ class RecipesActivity : ParchiActivity() {
         for (m in menu) {
             val mine = recipes.filter { it.target == Bom.MENU && it.itemId == m.id }.sortedBy { r -> if (r.variant == null) -1 else m.variants.indexOfFirst { it.label == r.variant } }
             val sub = if (mine.isEmpty()) getString(R.string.recipe_none)
-                else mine.joinToString("\n") { r -> (r.variant ?: if (m.variants.isNotEmpty()) getString(R.string.stock_any_size) else "") .let { if (it.isEmpty()) "" else "$it: " } + summary(r, items) }
+                else mine.joinToString("\n") { r ->
+                    (r.variant ?: if (m.variants.isNotEmpty()) getString(R.string.stock_any_size) else "") .let { if (it.isEmpty()) "" else "$it: " } + summary(r, items) }
             list.addView(card(m.name + if (m.variants.isNotEmpty()) "  (" + m.variants.joinToString(" / ") { it.label } + ")" else "", sub, mine.isNotEmpty()) { pickSize(m, recipes, all) })
         }
     }
@@ -102,21 +99,24 @@ class RecipesActivity : ParchiActivity() {
         val sizes = listOf<String?>(null) + m.variants.map { it.label }
         val labels = sizes.map { v ->
             val own = recipes.any { it.target == Bom.MENU && it.itemId == m.id && it.variant == v }
-            (v ?: getString(R.string.stock_any_size)) + "  ·  " + getString(when { own -> R.string.recipe_size_own; v != null && Bom.recipeFor(recipes, m.id, v) != null -> R.string.recipe_size_follows; else -> R.string.recipe_size_none })
+            (v ?: getString(R.string.stock_any_size)) + "  ·  " + getString(when { own -> R.string.recipe_size_own
+                v != null && Bom.recipeFor(recipes, m.id, v) != null -> R.string.recipe_size_follows; else -> R.string.recipe_size_none })
         }
         AlertDialog.Builder(this).setTitle(m.name).setItems(labels.toTypedArray()) { _, i -> open(sizes[i]) }.show()
     }
 
     private fun summary(r: Bom.Recipe, items: Map<String, Stock.Item>): String =
         (if (r.target == Bom.STOCK) getString(R.string.recipe_yield, Stock.qty(r.yieldQty), items[r.stockId]?.unit ?: "") + ": " else "") +
-            r.lines.joinToString(", ") { "${Stock.qty(it.qty)} ${it.unit} ${items[it.stockId]?.name ?: "?"}" + if (it.lossPct > 0) " (${Stock.qty(it.lossPct)}% loss)" else "" }.ifEmpty { getString(R.string.recipe_none) }
+            r.lines.joinToString(", ") { "${Stock.qty(it.qty)} ${it.unit} ${items[it.stockId]?.name ?: "?"}" +
+                if (it.lossPct > 0) " (${Stock.qty(it.lossPct)}% loss)" else "" }.ifEmpty { getString(R.string.recipe_none) }
 
     private fun newSemi() {
         val name = EditText(this).apply { hint = getString(R.string.hint_semi_name); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
         var unit = "kg"
         val unitBtn = Button(this).apply { isAllCaps = false; setBackgroundResource(R.drawable.btn_secondary); text = getString(R.string.stock_unit, unit) }
         unitBtn.setOnClickListener { AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, i -> unit = Stock.UNITS[i]; unitBtn.text = getString(R.string.stock_unit, unit) }.show() }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); Ui.addField(this, getString(R.string.label_material_name), name); addView(unitBtn) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            Ui.addField(this, getString(R.string.label_material_name), name); addView(unitBtn) }
         AlertDialog.Builder(this).setTitle(R.string.recipe_new_semi).setView(box)
             .setPositiveButton(R.string.btn_ok) { _, _ ->
                 val n = name.text.toString().trim().ifEmpty { return@setPositiveButton }
@@ -243,8 +243,10 @@ class RecipesActivity : ParchiActivity() {
         val inForce = Bom.activeOn(all.filter { it.key == key }, today).firstOrNull()?.version
         versions.forEachIndexed { i, v ->
             val before = versions.getOrNull(i + 1)
-            box.addView(text(versionLine(v) + if (v.version == inForce) "  · " + getString(R.string.recipe_in_force) else "", Type.Role.BODY, R.color.ink, bold = true).apply { setPadding(0, dp(10), 0, 0) })
-            if (v.savedAt > 0) box.addView(text(getString(R.string.recipe_saved_at, SimpleDateFormat("d MMM yy, HH:mm", Locale.getDefault()).format(java.util.Date(v.savedAt))), Type.Role.LABEL, R.color.ink_faint))
+            box.addView(text(versionLine(v) + if (v.version == inForce) "  · " + getString(R.string.recipe_in_force) else "", Type.Role.BODY, R.color.ink,
+                bold = true).apply { setPadding(0, dp(10), 0, 0) })
+            if (v.savedAt > 0) box.addView(text(getString(R.string.recipe_saved_at,
+                SimpleDateFormat("d MMM yy, HH:mm", Locale.getDefault()).format(java.util.Date(v.savedAt))), Type.Role.LABEL, R.color.ink_faint))
             if (v.changeNote.isNotBlank()) box.addView(text("“" + v.changeNote + "”", Type.Role.META, R.color.ink_soft))
             Bom.changes(before, v, names).forEach { box.addView(text("  " + it, Type.Role.META, if (it.startsWith("−") || it == "Recipe removed") R.color.danger else R.color.ink)) }
         }
@@ -263,7 +265,8 @@ class RecipesActivity : ParchiActivity() {
             val before = byKey[v.key]?.filter { it.version < v.version }?.maxByOrNull { it.version }
             box.addView(text(v.name.substringBefore(" · ") + "  v${v.version}", Type.Role.BODY, R.color.ink, bold = true).apply { setPadding(0, dp(10), 0, 0) })
             box.addView(text(listOfNotNull(if (v.savedAt > 0) fmt.format(java.util.Date(v.savedAt)) else null, v.savedBy.ifBlank { null },
-                if (v.validFrom == Bom.SINCE_EVER) null else getString(R.string.recipe_from_day, shortDay(v.validFrom)), v.changeNote.ifBlank { null }).joinToString("  ·  "), Type.Role.LABEL, R.color.ink_soft))
+                if (v.validFrom == Bom.SINCE_EVER) null else getString(R.string.recipe_from_day,
+                    shortDay(v.validFrom)), v.changeNote.ifBlank { null }).joinToString("  ·  "), Type.Role.LABEL, R.color.ink_soft))
             box.addView(text("  " + Bom.changes(before, v, names).joinToString("\n  "), Type.Role.META, R.color.ink))
         }
         if (all.isEmpty()) box.addView(text(getString(R.string.recipe_none), Type.Role.BODY, R.color.ink_soft))
@@ -287,7 +290,8 @@ class RecipesActivity : ParchiActivity() {
         val qty = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
         val loss = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
-            Ui.addField(this, getString(R.string.hint_stock_item), name); Ui.addField(this, getString(R.string.hint_recipe_qty), qty); addView(unitBtn); Ui.addField(this, getString(R.string.hint_loss_pct), loss) }
+            Ui.addField(this, getString(R.string.hint_stock_item), name); Ui.addField(this, getString(R.string.hint_recipe_qty), qty); addView(unitBtn)
+                Ui.addField(this, getString(R.string.hint_loss_pct), loss) }
         val d = AlertDialog.Builder(this).setTitle(R.string.recipe_add_line).setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_ok, null).setNegativeButton(android.R.string.cancel, null).create()
         d.show()
@@ -299,7 +303,8 @@ class RecipesActivity : ParchiActivity() {
                 q == null || q <= 0 -> qty.error = getString(R.string.hint_recipe_qty)
                 else -> {
                     val item = Stock.ensureItem(this, n, unit)
-                    if (Stock.convert(1.0, unit, item.unit) == null && unit != item.unit) { unitBtn.error = getString(R.string.recipe_unit_mismatch, item.unit); unitBtn.text = getString(R.string.recipe_unit_mismatch, item.unit); return@setOnClickListener }
+                    if (Stock.convert(1.0, unit, item.unit) == null && unit != item.unit) { unitBtn.error = getString(R.string.recipe_unit_mismatch,
+                        item.unit); unitBtn.text = getString(R.string.recipe_unit_mismatch, item.unit); return@setOnClickListener }
                     done(Bom.Line(item.id, q, unit, loss.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 95.0) ?: 0.0))
                     d.dismiss()
                 }
@@ -320,8 +325,10 @@ class RecipesActivity : ParchiActivity() {
     }
 
     private fun pasteCsv() {
-        val f = EditText(this).apply { hint = "recipe_for,size,yield,ingredient,qty,unit,loss_pct"; minLines = 6; gravity = Gravity.TOP; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
-        AlertDialog.Builder(this).setTitle(R.string.btn_paste).setView(LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(f, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) })
+        val f = EditText(this).apply { hint = "recipe_for,size,yield,ingredient,qty,unit,loss_pct"; minLines = 6; gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
+        AlertDialog.Builder(this).setTitle(R.string.btn_paste).setView(LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0)
+            addView(f, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) })
             .setPositiveButton(R.string.btn_import_recipes) { _, _ -> finishImport(f.text.toString()) }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -331,29 +338,21 @@ class RecipesActivity : ParchiActivity() {
     private fun finishImport(csv: String, by: String, role: String) {
         val r = Bom.import(this, csv, by, role)
         AlertDialog.Builder(this).setTitle(R.string.btn_import_recipes)
-            .setMessage(getString(R.string.recipes_imported, r.recipes, r.newStockItems) + (if (r.problems.isNotEmpty()) "\n\n" + r.problems.take(15).joinToString("\n") else ""))
+            .setMessage(resources.getQuantityString(R.plurals.recipes_imported, r.recipes, r.recipes, r.newStockItems) +
+                (if (r.problems.isNotEmpty()) "\n\n" + r.problems.take(15).joinToString("\n") else ""))
             .setPositiveButton(R.string.btn_ok, null).show()
         render()
-    }
-
-    private fun export(csv: String, name: String) {
-        pending = csv
-        try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv").putExtra(Intent.EXTRA_TITLE, name), REQ_EXPORT) }
-        catch (_: Exception) { Toast.makeText(this, R.string.export_no_picker, Toast.LENGTH_LONG).show() }
     }
 
     @Deprecated("Uses the platform's result callback, like Sales")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null) return
+        if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || uri == null) return
         try {
-            when (requestCode) {
-                REQ_IMPORT -> finishImport(contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) })
-                REQ_EXPORT -> { pending?.let { csv -> contentResolver.openOutputStream(uri)!!.use { it.write(csv.toByteArray()) } }; pending = null; Toast.makeText(this, R.string.export_ok, Toast.LENGTH_LONG).show() }
-            }
+            finishImport(contentResolver.openInputStream(uri)!!.use { String(it.readBytes()) })
         } catch (e: Exception) {
-            Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+            toast(getString(R.string.export_failed, e.message ?: ""))
         }
     }
 
@@ -369,22 +368,8 @@ class RecipesActivity : ParchiActivity() {
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
     }
 
-    private fun heading(t: String) = TextView(this, null, 0, R.style.GridHeading).apply { text = t; setPadding(0, dp(18), 0, dp(2)) }
-
-    private fun text(t: String, role: Type.Role, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; Type.size(this, role); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; Type.size(this, Type.Role.BODY)
-        setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { onClick() }
-    }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
     companion object {
         private val KEY = SimpleDateFormat("yyyyMMdd", Locale.US)
         private const val REQ_IMPORT = 51
-        private const val REQ_EXPORT = 52
     }
 }

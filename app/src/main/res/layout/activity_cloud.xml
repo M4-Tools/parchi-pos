@@ -34,7 +34,7 @@
                 android:textColor="@color/ink_soft"
                 android:textSize="@dimen/type_body" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_code" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_code" android:labelFor="@+id/code" />
             <EditText
                 android:id="@+id/code"
                 style="@style/Field"
@@ -45,7 +45,7 @@
                 android:textSize="20sp"
                 android:fontFamily="@font/plex_mono" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_phone_name" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_phone_name" android:labelFor="@+id/deviceName" />
             <EditText
                 android:id="@+id/deviceName"
                 style="@style/Field"
