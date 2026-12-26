@@ -8,9 +8,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.Editable
 import android.text.TextUtils
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -194,20 +192,15 @@ class MainActivity : ParchiActivity() {
 
     private fun wireCustomer() {
         // A number the outlet has seen fills in the name it was given last time.
-        customerPhone.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                customerPhone.error = null
-                if (cart.channel != null || customer.text.isNotBlank()) return
-                if (Contacts.normalize(s?.toString() ?: "").length != 10) return
-                Contacts.find(this@MainActivity, s.toString())?.name?.takeIf { it.isNotBlank() }?.let {
-                    customer.setText(it)
-                    customer.dismissDropDown()
-                    Feedback.bar(this@MainActivity, getString(R.string.customer_known, it))
-                }
+        customerPhone.onTyped { phone ->
+            customerPhone.error = null
+            if (cart.channel != null || customer.text.isNotBlank() || Contacts.normalize(phone).length != 10) return@onTyped
+            Contacts.find(this, phone)?.name?.takeIf { it.isNotBlank() }?.let {
+                customer.setText(it)
+                customer.dismissDropDown()
+                Feedback.bar(this, getString(R.string.customer_known, it))
             }
-        })
+        }
     }
 
     /** The header, and the ways to the other screens. */
@@ -261,11 +254,7 @@ class MainActivity : ParchiActivity() {
     private fun wireMenu() {
         gridScroll.setOnScrollChangeListener { _, _, _, _, _ -> updateStickyHead() }
         findViewById<Button>(R.id.btnCustom).setOnClickListener { newCustom(query()) }
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) = renderGrid()
-        })
+        search.onTyped { renderGrid() }
     }
 
     // ── Orders kept and on hold ───────────────────────────────────────

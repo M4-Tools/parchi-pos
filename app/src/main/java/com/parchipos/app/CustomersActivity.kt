@@ -1,8 +1,6 @@
 package com.parchipos.app
 
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -34,11 +32,7 @@ class CustomersActivity : ParchiActivity() {
         root.addView(Ui.header(this, getString(R.string.title_customers)))
         search = EditText(this, null, 0, R.style.Field).apply {
             hint = getString(R.string.hint_search_customers)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) = render()
-            })
+            onTyped { render() }
         }
         root.addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(16)) }

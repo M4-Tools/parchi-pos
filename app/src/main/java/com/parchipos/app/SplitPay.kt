@@ -2,9 +2,7 @@ package com.parchipos.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.text.Editable
 import android.text.InputType
-import android.text.TextWatcher
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -45,11 +43,7 @@ object SplitPay {
             upi.text = if (c == null || c <= 0 || c >= total) a.getString(R.string.split_upi_unknown)
                 else a.getString(R.string.split_upi_rest, MainActivity.rs(Protocol.rupees(Protocol.paise(total) - Protocol.paise(c))))
         }
-        cash.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) = refresh()
-        })
+        cash.onTyped { refresh() }
         refresh()
         val d = AlertDialog.Builder(a)
             .setTitle(R.string.split_title)

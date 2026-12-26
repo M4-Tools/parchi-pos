@@ -8,7 +8,6 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -60,7 +59,21 @@ class PayoutsActivity : ParchiActivity() {
         root.removeAllViews()
         root.addView(TextView(this, null, 0, R.style.PageTitle).apply { text = getString(R.string.title_payouts) })
 
-        // One chip per account: each restaurant listing, or the platform when it has none.
+        addAccounts()
+        addListings()
+        addTerms()
+        addPacking()
+        val weeks = Payouts.weeks(this, account)
+        val today = System.currentTimeMillis()
+        addStatus(weeks, today)
+        card(getString(R.string.section_payout_weeks)).apply {
+            if (weeks.isEmpty()) addView(text(getString(R.string.no_platform_orders, label(account)), Type.Role.BODY, R.color.ink_faint))
+            weeks.forEach { w -> addView(weekRow(w, today)) }
+        }
+    }
+
+    /** One chip per account: each restaurant listing, or the platform when it has none. */
+    private fun addAccounts() {
         val accounts = Payouts.accounts(this, platforms())
         if (accounts.none { it.key == account.key }) account = accounts.first()
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -76,19 +89,20 @@ class PayoutsActivity : ParchiActivity() {
             }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { if (i > 0) marginStart = dp(8) })
         }
         root.addView(chips)
+    }
 
-        val terms = Payouts.terms(this, account)
-        val weeks = Payouts.weeks(this, account)
-
-        // The platform's restaurants: one kitchen can be listed as several (Swiggy: waffles and shakes, snacks).
+    /** The platform's restaurants: one kitchen can be listed as several (Swiggy: waffles and shakes, snacks). */
+    private fun addListings() {
         card(getString(R.string.section_listings, Channels.label(this, channel))).apply {
             val listings = Payouts.listings(this@PayoutsActivity, channel)
             addView(text(if (listings.isEmpty()) getString(R.string.listings_none, Channels.label(this@PayoutsActivity, channel))
                 else listings.joinToString("\n") { it.name }, Type.Role.BODY, if (listings.isEmpty()) R.color.ink_faint else R.color.ink))
             addView(button(getString(R.string.btn_manage_listings)) { manageListings() })
         }
+    }
 
-        // Terms.
+    private fun addTerms() {
+        val terms = Payouts.terms(this, account)
         card(getString(R.string.section_payout_terms_of, label(account))).apply {
             addView(text(termsLine(terms), Type.Role.BODY, R.color.ink_soft))
             // Grow Maxx (ads): one tap on or off; every week's expected payout follows.
@@ -102,8 +116,10 @@ class PayoutsActivity : ParchiActivity() {
             })
             addView(button(getString(R.string.btn_edit_terms)) { editTerms() })
         }
+    }
 
-        // Packing: the same rules on every platform; the till adds them up for each order.
+    /** Packing: the same rules on every platform; the till adds them up for each order. */
+    private fun addPacking() {
         card(getString(R.string.section_packing)).apply {
             val rules = Payouts.packingRules(this@PayoutsActivity)
             if (rules.isEmpty()) addView(text(getString(R.string.packing_none), Type.Role.BODY, R.color.ink_faint))
@@ -121,9 +137,10 @@ class PayoutsActivity : ParchiActivity() {
             }
             addView(button(getString(R.string.btn_add_packing)) { editPackingRule(null) })
         }
+    }
 
-        // Where things stand.
-        val today = System.currentTimeMillis()
+    /** Where things stand. */
+    private fun addStatus(weeks: List<Payouts.Week>, today: Long) {
         val due = weeks.filter { it.received == null && it.due <= today && it.expected.payout > 0 }
         val received = weeks.filter { it.received != null }
         card(getString(R.string.section_payout_status)).apply {
@@ -133,12 +150,6 @@ class PayoutsActivity : ParchiActivity() {
                 val diff = Payouts.r2(received.sumOf { it.difference ?: 0.0 })
                 addView(text(getString(R.string.payout_total_difference, signed(diff)), Type.Role.BODY, diffColour(diff)))
             }
-        }
-
-        // Weeks.
-        card(getString(R.string.section_payout_weeks)).apply {
-            if (weeks.isEmpty()) addView(text(getString(R.string.no_platform_orders, label(account)), Type.Role.BODY, R.color.ink_faint))
-            weeks.forEach { w -> addView(weekRow(w, today)) }
         }
     }
 
@@ -300,92 +311,7 @@ class PayoutsActivity : ParchiActivity() {
         }
     }
 
-    private fun editTerms() {
-        val t = Payouts.terms(this, account)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
-        fun num(label: Int, v: Double): EditText {
-            box.addView(TextView(this, null, 0, R.style.FieldLabel).apply { text = getString(label) })
-            return field("", number = true).apply { setText(plain(v)); box.addView(this) }
-        }
-        val commission = num(R.string.terms_label_commission, t.commissionPct)
-        val onPacking = CheckBox(this).apply { text = getString(R.string.terms_label_on_packing); isChecked = t.commissionOnPacking; setTextColor(getColor(R.color.ink)) }
-        box.addView(onPacking)
-        val gst = num(R.string.terms_label_gst, t.gstOnFeesPct)
-        val feePct = num(R.string.terms_label_fee_pct, t.feePct)
-        val feeFixed = num(R.string.terms_label_fee_fixed, t.feePerOrder)
-        val tds = num(R.string.terms_label_tds, t.tdsPct)
-        val foodGst = num(R.string.terms_label_food_gst, t.platformGstPct)
-        // Zomato: GST added on top for the customer, and commission, fees and ads charged on that value.
-        val feesOnGst = num(R.string.terms_label_fees_on_gst, t.feesOnGstPct)
-        val share = num(R.string.terms_label_discount_share, t.restaurantDiscountSharePct)
-        // Ads (Grow Maxx): a % of the same value, GST on fees on top, from a start day; switched on the main screen.
-        val ads = num(R.string.terms_label_ads, t.adsPct)
-        val adsOn = CheckBox(this).apply { text = getString(R.string.terms_label_ads_on); isChecked = t.adsOn; setTextColor(getColor(R.color.ink)) }
-        box.addView(adsOn)
-        box.addView(TextView(this, null, 0, R.style.FieldLabel).apply { text = getString(R.string.terms_label_ads_from) })
-        val adsFrom = field("2026-11-24", number = false).apply {
-            inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_DATE
-            if (t.adsFrom.length == 8) setText("${t.adsFrom.take(4)}-${t.adsFrom.substring(4, 6)}-${t.adsFrom.takeLast(2)}")
-            box.addView(this)
-        }
-        box.addView(TextView(this, null, 0, R.style.FieldLabel).apply { text = getString(R.string.terms_label_week_start) })
-        val days = listOf(Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY, Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY, Calendar.SUNDAY)
-        var weekStart = t.weekStart
-        val dayBtn = button(dayName(weekStart))
-        dayBtn.setOnClickListener {
-            AlertDialog.Builder(this).setItems(days.map(::dayName).toTypedArray()) { _, i -> weekStart = days[i]; dayBtn.text = dayName(weekStart) }.show()
-        }
-        box.addView(dayBtn)
-        val after = num(R.string.terms_label_after_days, t.payoutAfterDays.toDouble())
-        box.addView(text(getString(R.string.terms_help), Type.Role.LABEL, R.color.ink_faint).apply { maxLines = Int.MAX_VALUE; setPadding(0, dp(8), 0, 0) })
-
-        val d = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.title_terms, label(account)))
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton(R.string.btn_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        d.show()
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            fun read(e: EditText, max: Double): Double? = e.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull()?.takeIf { it in 0.0..max }
-                .also { if (it == null) e.error = getString(R.string.err_terms_value) }
-            val values = listOf(read(commission, 100.0), read(gst, 100.0), read(feePct, 100.0), read(feeFixed, 100000.0),
-                read(tds, 100.0), read(share, 100.0), read(after, 60.0), read(foodGst, 100.0), read(feesOnGst, 100.0), read(ads, 100.0))
-            if (values.any { it == null }) return@setOnClickListener
-            val v = values.map { it!! }
-            // A start day as YYYY-MM-DD (or blank: from the start).
-            val from = adsFrom.text.toString().trim().filter { it.isDigit() }
-            if (from.isNotEmpty() && (from.length != 8 || from.substring(4, 6).toInt() !in 1..12 || from.takeLast(2).toInt() !in 1..31)) {
-                adsFrom.error = getString(R.string.err_ads_from); return@setOnClickListener
-            }
-            val edited = Payouts.Terms(
-                commissionPct = v[0], commissionOnPacking = onPacking.isChecked, gstOnFeesPct = v[1], feePct = v[2], feePerOrder = v[3],
-                tdsPct = v[4], restaurantDiscountSharePct = v[5], weekStart = weekStart, payoutAfterDays = v[6].toInt(),
-                platformGstPct = v[7], feesOnGstPct = v[8], adsPct = v[9], adsOn = t.adsOn, adsFrom = from, adsPast = t.adsPast,
-            )
-            val today = Payouts.dayKey(System.currentTimeMillis())
-            val new = when {
-                !adsOn.isChecked -> edited.adsStopped(today)
-                // On again after a break without a start day: from today, not over the break.
-                !t.adsOn && from.isEmpty() && t.adsPast.isNotEmpty() -> edited.adsStarted(today)
-                else -> edited.copy(adsOn = true)
-            }
-            if (new == t) { d.dismiss(); return@setOnClickListener }
-            fun save(from: String?) = Shared.edit(this, Shared.Group.PAYOUTS) { Payouts.setTerms(this, account, new, from); d.dismiss(); render() }
-            // From when: a new rate leaves past weeks alone; a wrong one is put right for them too.
-            val had = Payouts.versions(this, account)
-            val week = Payouts.weekStartOf(System.currentTimeMillis(), t)
-            val thisWeek = Payouts.dayKey(week)
-            if (had.isEmpty() || had.last().from >= thisWeek || Payouts.weeks(this, account).none { it.start < week }) { save(null); return@setOnClickListener }
-            val since = had.last().from.takeIf { it != Payouts.FROM_START }
-            AlertDialog.Builder(this).setTitle(R.string.terms_from_title)
-                .setItems(arrayOf(getString(R.string.terms_from_week, short(week)),
-                    if (since == null) getString(R.string.terms_from_all) else getString(R.string.terms_from_since, "${since.takeLast(2)}/${since.substring(4, 6)}/${since.take(4)}"))) { _, i ->
-                    save(if (i == 0) thisWeek else null)
-                }
-                .setNegativeButton(android.R.string.cancel, null).show()
-        }
-    }
+    private fun editTerms() = TermsForm(this, account, label(account)) { render() }.show()
 
     /**
      * The restaurants the outlet is listed as on this platform. With two or
@@ -499,14 +425,17 @@ class PayoutsActivity : ParchiActivity() {
     }
 
     private fun range(w: Payouts.Week) = short(w.start) + " – " + short(w.end)
-    private fun short(t: Long) = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(t))
-    private fun dayName(d: Int) = Calendar.getInstance().apply { set(Calendar.DAY_OF_WEEK, d) }.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.getDefault()) ?: ""
-    private fun pct(n: Double) = plain(n) + "%"
-    private fun plain(n: Double) = if (n == Math.floor(n)) n.toLong().toString() else String.format(Locale.US, "%.2f", n).trimEnd('0').trimEnd('.')
     private fun signed(n: Double) = when {
         Math.abs(n) < 0.01 -> getString(R.string.payout_exact)
         n > 0 -> "+" + MainActivity.rs(n)
         else -> "−" + MainActivity.rs(-n)
     }
     private fun diffColour(n: Double) = if (Math.abs(n) < 0.01) R.color.accent else if (n < 0) R.color.danger else R.color.warn
+
+    companion object {
+        fun short(t: Long): String = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(t))
+        fun dayName(d: Int): String = Calendar.getInstance().apply { set(Calendar.DAY_OF_WEEK, d) }.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.getDefault()) ?: ""
+        fun plain(n: Double): String = if (n == Math.floor(n)) n.toLong().toString() else String.format(Locale.US, "%.2f", n).trimEnd('0').trimEnd('.')
+        fun pct(n: Double): String = plain(n) + "%"
+    }
 }
