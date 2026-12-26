@@ -168,6 +168,17 @@ class BomReportsTest {
         assertEquals(listOf("20261230", "20261231", "20270101"), Reports.days("20261230", "20270101"))
     }
 
+    @Test fun theGstSummaryCountsTheServiceCharge() {
+        c.getSharedPreferences("parchipos", Context.MODE_PRIVATE).edit().putString("gstin", "09AAWFP3769R1ZS").commit()
+        // ₹300 of food before tax with 10% on it, ₹30 of it, at 5% and 18%.
+        val sale = bill("t1", SaleLine("Momos", 105.0, 2, taxRate = 5.0), SaleLine("Cola", 118.0, 1, taxRate = 18.0)).copy(serviceChargePct = 10.0)
+        Sales.record(c, sale)
+        val rows = Reports.gstSummary(c, day, day).lines().filter { it.isNotBlank() }.drop(1)
+        assertTrue(rows[0], rows[0].startsWith("2026-12-25,5,1,220.00,5.50,5.50,11.00,231.00"))
+        assertTrue(rows[1], rows[1].startsWith("2026-12-25,18,1,110.00,9.90,9.90,19.80,129.80"))
+        assertEquals("the bill's own total", 360.8, sale.total, 0.0)
+    }
+
     @Test fun aRecipeChangeIsANewVersionAndPastDaysKeepTheOldOne() {
         val momos = Stock.ensureItem(c, "Veg momos", "pcs")
         val chutney = Stock.ensureItem(c, "Chutney", "g")

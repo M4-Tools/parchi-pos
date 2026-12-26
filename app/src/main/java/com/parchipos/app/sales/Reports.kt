@@ -103,7 +103,7 @@ object Reports {
         return sb.toString()
     }
 
-    /** GST by day and rate: taxable value, CGST and SGST (for GSTR-1's B2C summary and GSTR-3B). */
+    /** GST by day and rate: taxable value with any service charge, CGST and SGST (for GSTR-1's B2C summary and GSTR-3B). */
     fun gstSummary(c: Context, from: String, to: String): String {
         val shop = Prefs.shop(c)
         val sb = StringBuilder("date,gst_rate,bills,taxable_value,cgst,sgst,total_tax,invoice_value,place_of_supply\n")
@@ -113,8 +113,10 @@ object Reports {
                 val rates = b.lines.map { shop.rateFor(it.taxRate) }
                 val tt = Protocol.billTotals(b.lines.mapIndexed { i, l -> Protocol.Line(Protocol.paise(l.price), l.qty, rates[i]) }, Protocol.paise(b.discount), true, b.serviceChargePct)
                 tt.lines.forEachIndexed { i, f ->
-                    val a = byRate.getOrPut(rates[i]) { LongArray(3) }
-                    a[0] += f.net - f.tax; a[1] += f.tax; a[2] += 1L
+                    // The line by itself, after its share of the discount: its value with any service charge on it.
+                    val one = Protocol.billTotals(listOf(Protocol.Line(f.net, 1, rates[i])), 0, true, b.serviceChargePct)
+                    val a = byRate.getOrPut(rates[i]) { LongArray(2) }
+                    a[0] += one.total - one.tax; a[1] += one.tax
                 }
             }
             for ((rate, a) in byRate.toSortedMap()) {

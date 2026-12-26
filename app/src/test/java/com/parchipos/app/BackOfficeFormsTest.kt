@@ -166,6 +166,11 @@ class BackOfficeFormsTest {
         tap(form(), c.getString(R.string.stock_unit, "kg")); pick(Stock.UNITS.indexOf("pcs"))
         ok()
         assertTrue("its purchases are in kg", dialog().isShowing)
+        // Not to g either: 1 kg bought would read as 1 g.
+        tap(form(), c.getString(R.string.material_unit_locked, "kg")); pick(Stock.UNITS.indexOf("g"))
+        ok()
+        assertTrue("its purchases are in kg", dialog().isShowing)
+        assertEquals("kg", Stock.items(c).single { it.name == "Paneer" }.unit)
         dialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick(); idle()
         assertFalse(Stock.items(c, includeOff = true).single { it.name == "Paneer" }.active)
     }

@@ -1027,7 +1027,7 @@
     <string name="label_material_unit">Counted in</string>
     <string name="label_material_kind">Bought in or made here</string>
     <string name="label_material_packs">Packs it comes in</string>
-    <string name="material_unit_locked">Kept in %1$s already: its counts and purchases are in it</string>
+    <string name="material_unit_locked">Kept in %1$s already: what is recorded for it is in %1$s</string>
 
     <!-- Purchase entry -->
     <string name="label_purchase_material">Material</string>

@@ -101,9 +101,13 @@ class MaterialForm(private val a: ParchiActivity, private val item: Stock.Item?,
         return true
     }
 
-    /** A unit change on a material with history would misread its old counts and purchases. */
-    private fun unitLocked(old: Stock.Item) = unit != old.unit && Stock.convert(1.0, old.unit, unit) == null &&
-        (Stock.purchases(a).any { it.stockId == old.id } || Stock.counts(a).any { it.stockId == old.id })
+    /**
+     * A material with history keeps its unit: purchases, counts and batches are stored as bare
+     * numbers in it, so even kg to g would turn 24 kg into 24 g.
+     */
+    private fun unitLocked(old: Stock.Item) = unit != old.unit &&
+        (Stock.purchases(a).any { it.stockId == old.id } || Stock.counts(a).any { it.stockId == old.id } ||
+            Bom.batches(a).any { it.stockId == old.id || old.id in it.components })
 
     private companion object {
         val STARTER_CATEGORIES = listOf("Dairy", "Dry goods", "Vegetables", "Frozen", "Sauces & spreads", "Beverages", "Packaging", "Semi-finished")
