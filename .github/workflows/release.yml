@@ -1,0 +1,19 @@
+name: Publish release
+
+# The button: Actions → Publish release → Run workflow. It builds main and
+# publishes it as the version in app/build.gradle.kts, tag included.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Two presses in a row: the second waits, then stops because the version is out.
+concurrency: publish-release
+
+jobs:
+  release:
+    uses: ./.github/workflows/build.yml
+    with:
+      publish: true
+    secrets: inherit

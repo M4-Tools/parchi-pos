@@ -3,10 +3,17 @@ name: Build APK
 on:
   push:
     branches: [main]
-    # A tag is what produces a downloadable release:
+    # A tag produces a downloadable release, as the Publish release button
+    # (release.yml) does:
     #   git tag v1.0.0 && git push origin v1.0.0
     tags: ['v*']
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      publish:
+        description: Publish main as the version in app/build.gradle.kts
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -16,6 +23,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Pressed by hand, so check first: nothing is built for a version that is
+      # already out, for a branch, or without the key installed phones expect.
+      - name: Version to publish
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || stop "Releases are made from main. Pick main under Run workflow."
+          [ -n "$KEYSTORE_BASE64" ] || stop "The signing key is missing from the repository's secrets."
+          VERSION=$(sed -n 's/^ *versionName = "\([0-9.]*\)"$/\1/p' app/build.gradle.kts)
+          [ -n "$VERSION" ] || stop "No versionName in app/build.gradle.kts."
+          TAGS=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          [ -z "$TAGS" ] || stop "v$VERSION is already out. Raise versionName and versionCode in app/build.gradle.kts first."
+          echo "RELEASE_TAG=v$VERSION" >> "$GITHUB_ENV"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -84,21 +108,23 @@ jobs:
           retention-days: 90
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: inputs.publish || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          TAG="${RELEASE_TAG:-$GITHUB_REF_NAME}"
           {
             # What changed, when release-notes/ has a file for this tag.
-            NOTES="release-notes/${GITHUB_REF_NAME}.md"
+            NOTES="release-notes/$TAG.md"
             if [ -f "$NOTES" ]; then cat "$NOTES"; echo; fi
             echo "Install on the phone that will run the till. It must be on the same Wi-Fi as the printer."
             echo
             echo "Direct download (always the newest release):"
             echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/parchi-pos.apk"
           } > notes.md
-          gh release create "${GITHUB_REF_NAME}" \
+          gh release create "$TAG" \
             out/parchi-pos.apk \
             out/parchi-pos.apk.sha256 \
-            --title "${GITHUB_REF_NAME}" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
             --notes-file notes.md
