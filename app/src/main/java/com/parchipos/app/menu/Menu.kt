@@ -400,7 +400,7 @@ object Menu {
     fun plain(n: Double): String =
         if (n == Math.floor(n)) n.toLong().toString() else String.format(Locale.US, "%.2f", n)
 
-    /** TUB's × Scoops & Sips, from the boards at the counter. */
+    /** TUB's × Scoops & Sips, from the printed menu of December 2026. Waffles are sold by the slice, one price each. */
     internal val DEFAULT_MENU = """
         Vanilla, Cup 40 / Cone 50 / Double 70, Scoops
         Strawberry, Cup 40 / Cone 50 / Double 70, Scoops
@@ -410,71 +410,77 @@ object Menu {
         Paan, Cup 50 / Cone 60 / Double 90, Scoops
         Mango, Cup 50 / Cone 60 / Double 90, Scoops
         Fruit n Nut, Cup 50 / Cone 60 / Double 90, Scoops
-        Kunafa Waffle, Mini 139 / 2 Pc 259 / 4 Pc 480, Waffles
-        Biscoff Waffle, Mini 129 / 2 Pc 239 / 4 Pc 440, Waffles
-        Triple Chocolate Waffle, Mini 129 / 2 Pc 229 / 4 Pc 440, Waffles
-        Dark Chocolate Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Hershey's Chocolate Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Nutella Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Oreo Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        KitKat Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Crunchy Dark Chocolate Waffle, Mini 129 / 2 Pc 229 / 4 Pc 440, Waffles
-        Toffee Caramel Waffle, Mini 129 / 2 Pc 229 / 4 Pc 440, Waffles
-        Coffee Spread Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Crunchy Cotton Candy Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Crunchy Bubblegum Waffle, Mini 129 / 2 Pc 229 / 4 Pc 440, Waffles
-        Nutella Coconut Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Blueberry Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Pineapple Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
-        Pineapple Coconut Waffle, Mini 99 / 2 Pc 179 / 4 Pc 320, Waffles
+        Kunafa Waffle, 149, Waffles
+        Biscoff Waffle, 139, Waffles
+        KitKat Waffle, 129, Waffles
+        Oreo Waffle, 119, Waffles
+        Nutella Waffle, 129, Waffles
+        Triple Chocolate Waffle, 119, Waffles
+        Dark Chocolate Waffle, 129, Waffles
+        Hershey's Chocolate Waffle, 99, Waffles
+        White Chocolate Waffle, 99, Waffles
+        Toffee Caramel Waffle, 129, Waffles
+        Coffee Spread Waffle, 129, Waffles
+        Crunchy Cotton Candy Waffle, 99, Waffles
+        Crunchy Bubblegum Waffle, 129, Waffles
+        Nutella Coconut Waffle, 99, Waffles
+        Blueberry Waffle, 99, Waffles
+        Pineapple Waffle, 99, Waffles
+        Pineapple Coconut Waffle, 99, Waffles
         Kesar Badam Kulfi Shake, 90, Shakes
         Rajwadi Kulfi Shake, 90, Shakes
         Rose Kulfi Shake, 100, Shakes
-        Kesar Pista Kulfi Shake, 100, Shakes
+        Pista Kulfi Shake, 90, Shakes
         Paan Shake, 90, Shakes
         KitKat Shake, 100, Shakes
         Oreo Shake, 110, Shakes
         Lotus Biscoff Shake, 130, Shakes
         Strawberry Shake, 90, Shakes
         Chocolate Shake, 90, Shakes
-        Pista Shake, 90, Shakes
-        American Nuts Shake, 90, Shakes
-        Tutti Frutty Shake, 90, Shakes
         Butterscotch Shake, 90, Shakes
         Nestle Classic Cold Coffee, Classic 80 / Loaded 90, Cold Coffee
         Hazelnut Cold Coffee, Classic 90 / Loaded 100, Cold Coffee
         Davidoff Cold Coffee, Classic 130 / Loaded 140, Cold Coffee
         Nescafe Gold Cold Coffee, Classic 130 / Loaded 140, Cold Coffee
+        Hot Coffee, Small 40 / Regular 70, Hot Beverages
+        Hot Chocolate, 80, Hot Beverages
+        Cappuccino, 120, Hot Beverages
         Mojito, Mint 60 / Watermelon 60 / Lychee 60 / Green Apple 60 / Strawberry 60 / Blue Lagoon 60 / Orange 60 / Pineapple 60 / Kala Khatta 60 / Blue Curacao 60, Mojito
         Veg Steam Momos, Half 40 / Full 80, Momos
         Paneer Steam Momos, Half 50 / Full 100, Momos
-        Beetroot Momos, Half 60 / Full 120, Momos
+        Beetroot Momos, Half 70 / Full 140, Momos
+        Mushroom Momos, Half 90 / Full 180, Momos
         Kurkure Veg Momos, Half 70 / Full 140, Momos
         Kurkure Paneer Momos, Half 80 / Full 150, Momos
+        Soupy Momos, 70, Momos
         Tub Aloo Tikki Burger, 50, Burgers
         Tub Cheese & Corn Burger, 60, Burgers
         Tub Makhani Paneer Burger, 70, Burgers
         Tub Cheese Overloaded Burger, 80, Burgers
-        Tub Aloo Tikki Combo, 140, Combos
-        Tub Cheese & Corn Combo, 145, Combos
-        Tub Makhani Paneer Combo, 150, Combos
-        Tub Cheese Overloaded Combo, 160, Combos
         Veg Noodles, Half 60 / Full 110, Noodles
         Hakka Noodles, Half 80 / Full 150, Noodles
         Chilly Garlic Noodles, Half 70 / Full 130, Noodles
-        White Sauce Pasta, Half 65 / Full 110, Pasta
-        Mix Sauce Pasta, Half 65 / Full 110, Pasta
-        Mac & Cheese, Half 100 / Full 170, Pasta
+        Chilli Potato, Half 60 / Full 110, Noodles
+        Veg Soup, Half 30 / Full 50, Noodles
+        Thukpa, 60, Noodles
+        White Sauce Pasta, Half 70 / Full 120, Pasta
+        Mix Sauce Pasta, Half 80 / Full 130, Pasta
+        Masala Pasta, Half 60 / Full 110, Pasta
         Veg Maggi, 50, Maggi
         Cheese and Butter Maggi, 70, Maggi
-        Butter Masala Sweet Corn, 45, Sweet Corn
-        Chili Garlic Sweet Corn, 55, Sweet Corn
+        Butter Masala Sweet Corn, 40, Sweet Corn
+        Chili Garlic Sweet Corn, 60, Sweet Corn
         Cheese & Corn Balls, Half 90 / Full 180, Cheese Balls
-        Cheese & Veggies Balls, Half 90 / Full 180, Cheese Balls
-        Crispy Paneer Roll, 100, Rolls
+        Cheese Ball (Single), 20, Cheese Balls
+        Crispy Cheese Veggies Roll, 100, Rolls
+        Crispy Platter, 100, Rolls
+        Mini Samosa Platter, 80, Rolls
         French Fries, 60, Sides
+        Masala Fries, 70, Sides
         Water Bottle Small, 10, Drinks
         Cold Drink Can, 70, Drinks
+        Scoop on Waffle, 30, Add-ons
+        Combo (Fries + Mojito), 99, Add-ons
     """.trimIndent()
 }
 
