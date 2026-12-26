@@ -46,7 +46,8 @@ class TablesScreensTest {
             override fun request(method: String, url: String, bearer: String?, body: String?): Pair<Int, String> {
                 val msgs = JSONObject(body ?: "{}").optJSONArray("messages") ?: JSONArray()
                 val changes = (0 until msgs.length()).map { msgs.getJSONObject(it) }.firstOrNull { it.optString("type") == "push" }?.getJSONArray("changes") ?: JSONArray()
-                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id", it.getString("id")).put("seq", 100 + i)) } }
+                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id",
+                    it.getString("id")).put("seq", 100 + i)) } }
                 return 200 to JSONObject().put("protocol", 1).put("messages", JSONArray()
                     .put(JSONObject().put("type", "hello").put("serverTime", System.currentTimeMillis()).put("invoiceSerials", JSONObject()))
                     .put(JSONObject().put("type", "ack").put("results", acks))
@@ -55,9 +56,11 @@ class TablesScreensTest {
         }
         Cloud.saveMe(c, me)
         Store.put(c, "cloud.windowDone", "1")
-        Store.saveRecord(c, Store.Rec("outlet", me.outletId, JSONObject().put("name", "Main").put("serviceCharge", JSONObject().put("pct", 5).put("label", "Service charge")), outletId = me.outletId, seq = 1))
+        Store.saveRecord(c, Store.Rec("outlet", me.outletId, JSONObject().put("name", "Main").put("serviceCharge", JSONObject().put("pct", 5).put("label", "Service charge")),
+            outletId = me.outletId, seq = 1))
         for ((i, t) in listOf("T1", "T2").withIndex()) {
-            Store.saveRecord(c, Store.Rec("table", "tbl_$i", JSONObject().put("name", t).put("area", "Inside").put("seats", 4).put("sort", i + 1).put("active", true), outletId = me.outletId, seq = 2L + i))
+            Store.saveRecord(c, Store.Rec("table", "tbl_$i", JSONObject().put("name", t).put("area", "Inside").put("seats", 4).put("sort", i + 1).put("active", true),
+                outletId = me.outletId, seq = 2L + i))
         }
         Menu.replaceAll(c, listOf(MenuItem("", "Dal Makhani", 320.0, "Mains"), MenuItem("", "Sweet Lassi", 90.0, "Drinks")))
     }

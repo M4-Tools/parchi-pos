@@ -8,7 +8,7 @@
     android:paddingEnd="24dp"
     android:paddingTop="8dp">
 
-    <TextView style="@style/FieldLabel" android:text="@string/label_item_name" />
+    <TextView style="@style/FieldLabel" android:text="@string/label_item_name" android:labelFor="@+id/lineName" />
 
     <EditText
         android:id="@+id/lineName"
@@ -27,7 +27,7 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_rate" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_rate" android:labelFor="@+id/linePrice" />
 
             <EditText
                 android:id="@+id/linePrice"
@@ -43,7 +43,7 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_qty" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_qty" android:labelFor="@+id/lineQty" />
 
             <EditText
                 android:id="@+id/lineQty"
@@ -53,7 +53,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <TextView style="@style/FieldLabel" android:text="@string/label_note" />
+    <TextView style="@style/FieldLabel" android:text="@string/label_note" android:labelFor="@+id/lineNote" />
 
     <EditText
         android:id="@+id/lineNote"

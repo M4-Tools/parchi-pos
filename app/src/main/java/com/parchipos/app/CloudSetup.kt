@@ -56,7 +56,8 @@ object CloudSetup {
         Store.tx(c) { db ->
             // Joining again after this device was removed: what it used stays its own until the new account answers.
             Shared.keepLocally(c)
-            for (key in listOf("cloud.cursor", "cloud.windowDone", "cloud.windowUpTo", "cloud.historyFrom", "cloud.removed", "cloud.upgrade", "cloud.error", "cloud.devices", "cloud.menuChoice", "cloud.headerChoice")) Store.put(c, key, null)
+            for (key in listOf("cloud.cursor", "cloud.windowDone", "cloud.windowUpTo", "cloud.historyFrom", "cloud.removed", "cloud.upgrade", "cloud.error", "cloud.devices",
+                "cloud.menuChoice", "cloud.headerChoice")) Store.put(c, key, null)
             db.execSQL("DELETE FROM kv WHERE key LIKE 'cloud.shared.%'")
             // A new account starts its own invoice series; the first sync raises it if this device's slot had one.
             db.execSQL("DELETE FROM kv WHERE key LIKE 'inv.%'")

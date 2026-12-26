@@ -90,7 +90,8 @@ class LiveE2ETest {
                 .put("day", day).put("time", t).put("deviceId", window.getString("deviceId")).put("payment", "UPI")
                 .put("lines", JSONArray().put(JSONObject().put("name", "Kulfi").put("price", 6000).put("qty", 1))))
         val started = System.currentTimeMillis()
-        call("POST", "/api/sync", JSONObject().put("protocol", 1).put("messages", JSONArray().put(JSONObject().put("type", "push").put("req", 1).put("changes", JSONArray().put(bill)))), window.getString("deviceKey"))
+        call("POST", "/api/sync", JSONObject().put("protocol", 1).put("messages",
+            JSONArray().put(JSONObject().put("type", "push").put("req", 1).put("changes", JSONArray().put(bill)))), window.getString("deviceKey"))
         waitFor("the window's bill") { Store.bill(c, "e2e-window-$stamp") != null }
         println("LIVE: the window's bill reached this device ${System.currentTimeMillis() - started} ms after it was pushed")
 

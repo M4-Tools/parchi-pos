@@ -50,7 +50,8 @@ class SharedTest {
         Store.saveRecord(c, Store.Rec("staff", "usr_1", JSONObject().put("name", "Asha").put("role", "owner").put("active", true)
             .put("outletIds", JSONArray()).put("pinSalt", salt).put("pinVerifier", Pin.verifier(Pin.key("2468", salt))), seq = 1))
         if (Store.record(c, "outlet", me.outletId) == null)
-            Store.saveRecord(c, Store.Rec("outlet", me.outletId, JSONObject().put("name", "Main").put("header", JSONObject().put("shopName", "Shop").put("gstin", "09ABCDE1234F1Z5")), outletId = me.outletId, seq = 2))
+            Store.saveRecord(c, Store.Rec("outlet", me.outletId, JSONObject().put("name", "Main").put("header",
+                JSONObject().put("shopName", "Shop").put("gstin", "09ABCDE1234F1Z5")), outletId = me.outletId, seq = 2))
         if (unlocked) Manager.begin(CloudSetup.staff(c).single(), Pin.key("2468", salt))
     }
 
@@ -224,7 +225,8 @@ class SharedTest {
 
     @Test fun anOrderFromAPhoneWithItsOwnListingsGoesByTheRestaurantsName() {
         val listed = listOf(sns, chaska)
-        fun order(id: String?, name: String?) = Sale(id = "1", token = 1, time = 1, payment = "ONLINE", customer = "", uid = "1", channel = "SWIGGY", listing = id, listingName = name, lines = emptyList())
+        fun order(id: String?, name: String?) = Sale(id = "1", token = 1, time = 1, payment = "ONLINE", customer = "", uid = "1", channel = "SWIGGY", listing = id,
+            listingName = name, lines = emptyList())
         fun whose(s: Sale) = listed.single { Payouts.belongs(s, Payouts.Account("SWIGGY", it), listed) }
         assertEquals(chaska, whose(order("l2", "Chaska Club")))
         assertEquals("another phone's id", chaska, whose(order("lxyz", "chaska club")))

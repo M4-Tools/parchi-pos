@@ -56,6 +56,8 @@ android {
     // BuildConfig.VERSION_NAME: what the phone tells Parchi Cloud it runs.
     buildFeatures { buildConfig = true }
     // Robolectric tests open real screens, so they need the app's layouts and strings.
+    // What must not come back: these fail the check instead of adding to a list nobody reads.
+    lint { error += setOf("UnusedResources", "HardcodedText", "RedundantLabel", "RtlEnabled") }
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
@@ -97,4 +99,28 @@ tasks.withType<Test>().configureEach {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
+}
+
+/*
+ * One style for everyone: ./gradlew ktlintCheck says what is off, and
+ * ./gradlew ktlintFormat fixes what it can. The rules are in .editorconfig.
+ */
+val ktlint: Configuration by configurations.creating
+dependencies {
+    ktlint("com.pinterest.ktlint:ktlint-cli:1.3.1") { attributes { attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL)) } }
+}
+fun JavaExec.runKtlint(vararg options: String) {
+    group = "verification"
+    classpath = ktlint
+    mainClass.set("com.pinterest.ktlint.Main")
+    jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+    args(*options, "src/**/*.kt")
+}
+tasks.register<JavaExec>("ktlintCheck") {
+    description = "Checks the Kotlin style."
+    runKtlint()
+}
+tasks.register<JavaExec>("ktlintFormat") {
+    description = "Fixes the Kotlin style where it can."
+    runKtlint("--format")
 }

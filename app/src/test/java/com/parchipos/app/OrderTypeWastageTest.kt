@@ -46,7 +46,8 @@ class OrderTypeWastageTest {
                 val msgs = JSONObject(body ?: "{}").optJSONArray("messages") ?: JSONArray()
                 val changes = (0 until msgs.length()).map { msgs.getJSONObject(it) }.firstOrNull { it.optString("type") == "push" }?.getJSONArray("changes") ?: JSONArray()
                 for (i in 0 until changes.length()) pushed += changes.getJSONObject(i)
-                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id", it.getString("id")).put("seq", 100 + i)) } }
+                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id",
+                    it.getString("id")).put("seq", 100 + i)) } }
                 return 200 to JSONObject().put("protocol", 1).put("messages", JSONArray()
                     .put(JSONObject().put("type", "hello").put("serverTime", System.currentTimeMillis()).put("invoiceSerials", JSONObject()))
                     .put(JSONObject().put("type", "ack").put("results", acks))

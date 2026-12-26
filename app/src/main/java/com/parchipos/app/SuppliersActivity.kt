@@ -1,16 +1,13 @@
 package com.parchipos.app
 
 import android.app.AlertDialog
-import android.content.Intent
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -23,7 +20,6 @@ import java.util.Locale
 class SuppliersActivity : ParchiActivity() {
 
     private lateinit var list: LinearLayout
-    private var pending: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,7 +28,7 @@ class SuppliersActivity : ParchiActivity() {
         root.addView(Ui.header(this, getString(R.string.title_suppliers), Ui.button(this, "+ " + getString(R.string.supplier_new)) { edit(null) }))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(Ui.button(this, getString(R.string.btn_export_supplier_balances)) { export(Suppliers.balancesCsv(this), "supplier-balances.csv") },
+        root.addView(Ui.button(this, getString(R.string.btn_export_supplier_balances)) { saveCsv(Suppliers.balancesCsv(this), "supplier-balances.csv") },
             Ui.fullWidth(this, top = 6, bottom = 12))
         setContentView(root)
     }
@@ -47,7 +43,8 @@ class SuppliersActivity : ParchiActivity() {
         val bal = Suppliers.balances(this)
         val all = Suppliers.all(this)
         val owed = all.sumOf { maxOf(0.0, bal[it.id] ?: 0.0) }
-        list.addView(text(if (all.isEmpty()) getString(R.string.suppliers_none) else resources.getQuantityString(R.plurals.suppliers_total, all.size, MainActivity.rs(Math.round(owed * 100) / 100.0), all.size),
+        list.addView(text(if (all.isEmpty()) getString(R.string.suppliers_none) else resources.getQuantityString(R.plurals.suppliers_total, all.size,
+            MainActivity.rs(Math.round(owed * 100) / 100.0), all.size),
             Type.Role.BODY, if (owed > 0) R.color.danger else R.color.ink_soft, bold = owed > 0).apply { setPadding(0, dp(10), 0, 0) })
         for (s in all.sortedByDescending { bal[it.id] ?: 0.0 }) {
             val b = bal[s.id] ?: 0.0
@@ -63,7 +60,8 @@ class SuppliersActivity : ParchiActivity() {
                     else -> getString(R.string.supplier_settled)
                 }, Type.Role.TITLE, if (b > 0.005) R.color.danger else R.color.ok, bold = true))
                 addView(top)
-                listOf(s.phone, s.gstin.takeIf { it.isNotBlank() }?.let { "GSTIN $it" } ?: "").filter { it.isNotBlank() }.joinToString("  ·  ").takeIf { it.isNotBlank() }?.let { addView(text(it, Type.Role.META, R.color.ink_soft)) }
+                listOf(s.phone, s.gstin.takeIf { it.isNotBlank() }?.let { "GSTIN $it" } ?: "").filter { it.isNotBlank() }.joinToString("  ·  ")
+                    .takeIf { it.isNotBlank() }?.let { addView(text(it, Type.Role.META, R.color.ink_soft)) }
                 setOnClickListener { statement(s) }
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
             })
@@ -101,7 +99,7 @@ class SuppliersActivity : ParchiActivity() {
         AlertDialog.Builder(this).setTitle(s.name + "  ·  " + getString(R.string.supplier_owed, MainActivity.rs(Math.round(bal * 100) / 100.0)))
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_supplier_pay) { _, _ -> pay(s, bal) }
-            .setNeutralButton(R.string.btn_export_statement) { _, _ -> export(Suppliers.statementCsv(this, s), "supplier-${s.name.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }}.csv") }
+            .setNeutralButton(R.string.btn_export_statement) { _, _ -> saveCsv(Suppliers.statementCsv(this, s), "supplier-${s.name.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }}.csv") }
             .setNegativeButton(R.string.supplier_edit) { _, _ -> edit(s) }
             .show()
     }
@@ -114,11 +112,14 @@ class SuppliersActivity : ParchiActivity() {
         val modes = FlowRow(this, dp(6))
         fun showModes() {
             modes.removeAllViews()
-            Suppliers.MODES.forEach { m -> modes.addView(Ui.button(this, (if (m == mode) "✓ " else "") + Suppliers.modeName(m).replaceFirstChar { it.uppercase() }, primary = m == mode) { mode = m; showModes() }, FlowRow.Params(grow = true)) }
+            Suppliers.MODES.forEach { m -> modes.addView(Ui.button(this, (if (m == mode) "✓ " else "") + Suppliers.modeName(m).replaceFirstChar { it.uppercase() },
+                primary = m == mode) { mode = m; showModes() }, FlowRow.Params(grow = true)) }
         }
         showModes()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
-            addView(label(getString(R.string.label_amount_paid))); addView(amount); addView(label(getString(R.string.label_paid_by))); addView(modes); addView(label(getString(R.string.hint_note_optional))); addView(note) }
+            Ui.addField(this, getString(R.string.label_amount_paid), amount)
+            addView(label(getString(R.string.label_paid_by))); addView(modes)
+            Ui.addField(this, getString(R.string.hint_note_optional), note) }
         val d = AlertDialog.Builder(this).setTitle(getString(R.string.supplier_pay_title, s.name)).setView(box)
             .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null).create()
         d.show()
@@ -137,7 +138,8 @@ class SuppliersActivity : ParchiActivity() {
         val phone = field(s?.phone ?: "", InputType.TYPE_CLASS_PHONE)
         val gstin = field(s?.gstin ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
         val address = field(s?.address ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
-        val opening = field(s?.opening?.takeIf { it != 0.0 }?.let { Sales.money(it).removeSuffix(".00") } ?: "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED)
+        val opening = field(s?.opening?.takeIf { it != 0.0 }?.let { Sales.money(it).removeSuffix(".00") } ?: "",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
             listOf(R.string.label_supplier_name to name, R.string.label_phone to phone, R.string.label_supplier_gstin to gstin, R.string.label_address to address,
                 R.string.label_supplier_opening to opening).forEach { (l, f) -> addView(label(getString(l))); addView(f) } }
@@ -150,39 +152,12 @@ class SuppliersActivity : ParchiActivity() {
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val n = name.text.toString().trim()
             if (n.isEmpty()) { name.error = getString(R.string.label_supplier_name); return@setOnClickListener }
-            if (Suppliers.all(this, includeOff = true).any { it.id != s?.id && it.name.equals(n, ignoreCase = true) }) { name.error = getString(R.string.supplier_name_taken); return@setOnClickListener }
+            if (Suppliers.all(this, includeOff = true).any { it.id != s?.id &&
+                it.name.equals(n, ignoreCase = true) }) { name.error = getString(R.string.supplier_name_taken); return@setOnClickListener }
             if (!Suppliers.gstinOk(gstin.text.toString())) { gstin.error = getString(R.string.err_supplier_gstin); gstin.requestFocus(); return@setOnClickListener }
             Suppliers.saveSupplier(this, Suppliers.Supplier(s?.id ?: "", n, phone.text.toString(), gstin.text.toString(), address.text.toString(),
                 opening.text.toString().trim().toDoubleOrNull() ?: 0.0, s?.active ?: true, s?.note ?: ""))
             d.dismiss(); render()
         }
-    }
-
-    private fun export(csv: String, name: String) {
-        pending = csv
-        try { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv").putExtra(Intent.EXTRA_TITLE, name), REQ_EXPORT) }
-        catch (_: Exception) { Toast.makeText(this, R.string.export_no_picker, Toast.LENGTH_LONG).show() }
-    }
-
-    @Deprecated("Uses the platform's result callback, like Sales")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        val csv = pending; pending = null
-        val uri = data?.data
-        if (requestCode != REQ_EXPORT || resultCode != RESULT_OK || uri == null || csv == null) return
-        try { contentResolver.openOutputStream(uri)!!.use { it.write(csv.toByteArray()) }; Toast.makeText(this, R.string.export_ok, Toast.LENGTH_LONG).show() }
-        catch (e: Exception) { Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show() }
-    }
-
-    private fun label(t: String) = text(t, Type.Role.LABEL, R.color.ink_soft).apply { setPadding(0, dp(10), 0, 0) }
-
-    private fun text(t: String, role: Type.Role, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; Type.size(this, role); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun dp(v: Int): Int = Ui.dp(this, v)
-
-    companion object {
-        private const val REQ_EXPORT = 71
     }
 }

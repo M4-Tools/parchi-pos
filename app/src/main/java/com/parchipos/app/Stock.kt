@@ -291,7 +291,8 @@ object Stock {
         }
         return Item(r.id, d.optString("name"), d.optString("unit", "pcs"), uses, d.optBoolean("active", true), d.optDouble("sort", 0.0),
             d.optString("kind", RAW).ifEmpty { RAW }, d.optDouble("reorder", 0.0).takeIf { !it.isNaN() } ?: 0.0, d.optString("category"),
-            (d.optJSONArray("packs") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { k -> a.optJSONObject(k)?.let { Pack(it.optString("name"), it.optDouble("qty", 0.0)) }?.takeIf { it.qty > 0 } } })
+            (d.optJSONArray("packs") ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { k ->
+                a.optJSONObject(k)?.let { Pack(it.optString("name"), it.optDouble("qty", 0.0)) }?.takeIf { it.qty > 0 } } })
     }
 
     private fun purchaseJson(p: Purchase) = JSONObject().put("day", p.day).put("time", p.time).put("stockId", p.stockId).put("qty", p.qty)

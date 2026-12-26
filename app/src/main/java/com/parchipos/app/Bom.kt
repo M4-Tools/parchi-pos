@@ -300,7 +300,8 @@ object Bom {
                 val (forName, size, yieldQty) = key
                 val dish = menu.firstOrNull { it.name.equals(forName, ignoreCase = true) }
                 if (dish != null) {
-                    val variant = size.ifEmpty { null }?.let { s -> dish.variants.firstOrNull { it.label.equals(s, ignoreCase = true) }?.label ?: run { problems += "$forName has no size \"$s\""; return@let null } }
+                    val variant = size.ifEmpty { null }?.let { s -> dish.variants.firstOrNull { it.label.equals(s,
+                        ignoreCase = true) }?.label ?: run { problems += "$forName has no size \"$s\""; return@let null } }
                     if (size.isNotEmpty() && variant == null) continue
                     saveRecipe(c, Recipe("", MENU, dish.id, variant, null, dish.name + (variant?.let { " ($it)" } ?: ""), 1.0, lines), by = by, role = role, note = "Imported from a sheet")
                 } else {
@@ -361,7 +362,8 @@ object Bom {
         val arr = d.optJSONArray("lines") ?: JSONArray()
         return Recipe(r.id, d.optString("target", MENU), d.optStringOrNull("itemId"), d.optStringOrNull("variant"), d.optStringOrNull("stockId"),
             d.optString("name"), d.optDouble("yield", 1.0).takeIf { !it.isNaN() && it > 0 } ?: 1.0,
-            (0 until arr.length()).mapNotNull { k -> arr.optJSONObject(k)?.let { Line(it.optString("stockId"), it.optDouble("qty", 0.0), it.optString("unit", "pcs"), it.optDouble("lossPct", 0.0).takeIf { x -> !x.isNaN() } ?: 0.0) } },
+            (0 until arr.length()).mapNotNull { k -> arr.optJSONObject(k)?.let { Line(it.optString("stockId"), it.optDouble("qty", 0.0), it.optString("unit", "pcs"),
+                it.optDouble("lossPct", 0.0).takeIf { x -> !x.isNaN() } ?: 0.0) } },
             d.optString("notes"), d.optInt("version", 1), d.optString("validFrom", SINCE_EVER).ifEmpty { SINCE_EVER },
             d.optLong("savedAt", r.updatedAt), d.optString("savedBy"), d.optString("savedRole"), d.optString("changeNote"))
     }

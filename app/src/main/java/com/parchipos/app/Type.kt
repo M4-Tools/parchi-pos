@@ -16,6 +16,7 @@ import kotlin.math.ceil
 object Type {
     enum class Role(val dimen: Int) {
         FIGURE(R.dimen.type_figure), AMOUNT(R.dimen.type_amount), TITLE(R.dimen.type_title),
+        SCREEN(R.dimen.type_screen), HEADING(R.dimen.type_heading),
         BODY(R.dimen.type_body), META(R.dimen.type_meta), LABEL(R.dimen.type_label), PILL(R.dimen.type_pill),
     }
 
@@ -23,17 +24,6 @@ object Type {
 
     /** Just the size of a role, keeping the view's face and weight. */
     fun size(v: TextView, role: Role) = v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(v.context, role))
-
-    /**
-     * For helpers handed a size in sp: the scale's role for the sizes the
-     * screens were drawn at on a 360dp phone (16 amount, 15 title, 14 body,
-     * 13 meta, 12 label, 11 pill), so they step with the screen like the
-     * rest; titles and figures keep their own size.
-     */
-    fun scaled(v: TextView, sp: Float) {
-        val role = when (sp) { 16f -> Role.AMOUNT; 15f -> Role.TITLE; 14f -> Role.BODY; 13f -> Role.META; 12f -> Role.LABEL; 11f -> Role.PILL; else -> null }
-        if (role != null) size(v, role) else v.textSize = sp
-    }
 
     /** One line of text in a role; [lines] above 1 wraps, then ends in "…". */
     fun text(

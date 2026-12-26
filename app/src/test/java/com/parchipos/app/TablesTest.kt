@@ -37,7 +37,8 @@ class TablesTest {
         c.deleteDatabase("parchi.db")
         Cloud.saveMe(c, me)
         for ((i, t) in listOf("T1", "T2", "T3").withIndex()) {
-            Store.saveRecord(c, Store.Rec("table", "tbl_$i", JSONObject().put("name", t).put("area", "Inside").put("seats", 4).put("sort", i + 1).put("active", true), outletId = me.outletId, seq = 1L + i))
+            Store.saveRecord(c, Store.Rec("table", "tbl_$i", JSONObject().put("name", t).put("area", "Inside").put("seats", 4).put("sort", i + 1).put("active", true),
+                outletId = me.outletId, seq = 1L + i))
         }
         // Another outlet's table never shows here.
         Store.saveRecord(c, Store.Rec("table", "tbl_other", JSONObject().put("name", "X1").put("sort", 1).put("active", true), outletId = "out_branch", seq = 9))
@@ -50,8 +51,10 @@ class TablesTest {
     /** A round from the waiter's device, as a sync brings it. */
     private fun waiterRound(orderId: String, id: String, lines: List<Tables.Line>, seq: Long) {
         val data = JSONObject().put("orderId", orderId).put("deviceId", "dev_waiter").put("origin", "Waiter").put("time", Cloud.now(c)).put("day", "20261128")
-            .put("lines", JSONArray().apply { lines.forEach { l -> put(JSONObject().put("name", l.name).put("price", Protocol.paise(l.price)).put("qty", l.qty).put("itemId", l.itemId).put("taxRate", l.taxRate)) } })
-        SyncEngine.applyRecord(c, me, JSONObject().put("kind", "round").put("id", id).put("outletId", me.outletId).put("seq", seq).put("updatedAt", Cloud.now(c)).put("deleted", false).put("data", data))
+            .put("lines", JSONArray().apply { lines.forEach { l -> put(JSONObject().put("name", l.name).put("price", Protocol.paise(l.price)).put("qty", l.qty).put("itemId",
+                l.itemId).put("taxRate", l.taxRate)) } })
+        SyncEngine.applyRecord(c, me, JSONObject().put("kind", "round").put("id", id).put("outletId", me.outletId).put("seq", seq).put("updatedAt",
+            Cloud.now(c)).put("deleted", false).put("data", data))
     }
 
     @Test fun twoDevicesOneTableTheBillAndSettling() {

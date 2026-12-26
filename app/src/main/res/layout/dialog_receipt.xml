@@ -8,7 +8,7 @@
     android:paddingEnd="24dp"
     android:paddingTop="8dp">
 
-    <TextView style="@style/FieldLabel" android:text="@string/label_amount_received" />
+    <TextView style="@style/FieldLabel" android:text="@string/label_amount_received" android:labelFor="@+id/rcptAmount" />
 
     <EditText
         android:id="@+id/rcptAmount"
@@ -16,12 +16,12 @@
         android:importantForAutofill="no"
         android:inputType="numberDecimal" />
 
-    <TextView style="@style/FieldLabel" android:text="@string/label_settle_discount" />
+    <TextView style="@style/FieldLabel" android:text="@string/label_settle_discount" android:labelFor="@+id/rcptDiscount" />
 
     <EditText
         android:id="@+id/rcptDiscount"
         style="@style/Field"
-        android:hint="0"
+        android:hint="@string/hint_zero"
         android:importantForAutofill="no"
         android:inputType="numberDecimal" />
 
@@ -50,7 +50,7 @@
             android:textColor="@color/ink" />
     </RadioGroup>
 
-    <TextView style="@style/FieldLabel" android:text="@string/label_note_optional" />
+    <TextView style="@style/FieldLabel" android:text="@string/label_note_optional" android:labelFor="@+id/rcptNote" />
 
     <EditText
         android:id="@+id/rcptNote"

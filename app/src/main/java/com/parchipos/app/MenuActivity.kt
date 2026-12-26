@@ -158,9 +158,11 @@ class MenuActivity : ParchiActivity() {
         contentDescription = getString(R.string.edit_named, item.name)
     }
 
+    private fun items(n: Int) = resources.getQuantityString(R.plurals.n_items, n, n)
+
     private fun arrow(label: String, enabled: Boolean, onClick: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = 18f
+        Type.size(this, Type.Role.AMOUNT)
         gravity = Gravity.CENTER
         setTextColor(getColor(R.color.ink_soft))
         alpha = if (enabled) 1f else 0.25f
@@ -225,7 +227,7 @@ class MenuActivity : ParchiActivity() {
             .setItems(rows.toTypedArray()) { _, i ->
                 val b = saved.getOrNull(i)
                 AlertDialog.Builder(this)
-                    .setMessage(if (b == null) getString(R.string.reset_confirm) else getString(R.string.restore_confirm, Menu.all(this).size, b.title, b.items.size))
+                    .setMessage(if (b == null) getString(R.string.reset_confirm) else getString(R.string.restore_confirm, items(Menu.all(this).size), b.title, items(b.items.size)))
                     .setPositiveButton(R.string.btn_replace_menu) { _, _ ->
                         if (b == null) Menu.resetToDefault(this) else Menu.replaceAll(this, b.items)
                         render()
@@ -236,6 +238,4 @@ class MenuActivity : ParchiActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

@@ -2,7 +2,6 @@ package com.parchipos.app
 
 import android.app.AlertDialog
 import android.content.res.Configuration
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -139,14 +138,16 @@ class KitchenActivity : ParchiActivity() {
             setBackgroundResource(bg)
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(text(t.label, 20f, R.color.ink, bold = true).apply { typeface = Fonts.display(this@KitchenActivity) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        top.addView(text(clock(mins) + if (t.done) " ✓" else "", 20f, colour, bold = true))
+        top.addView(text(t.label, Type.Role.HEADING, R.color.ink, bold = true).apply { typeface = Fonts.display(this@KitchenActivity) },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(text(clock(mins) + if (t.done) " ✓" else "", Type.Role.HEADING, colour, bold = true))
         box.addView(top)
         val hm = SimpleDateFormat("HH:mm", Locale.US)
         box.addView(text(listOfNotNull(t.how, getString(R.string.kds_sent, hm.format(Date(t.sentAt))),
-            t.startedAt?.let { getString(R.string.kds_started, hm.format(Date(it))) }, t.readyAt?.let { getString(R.string.kds_ready_at, hm.format(Date(it))) }).joinToString("  ·  "), 13f, R.color.ink_soft))
-        for ((name, qty) in t.lines) box.addView(text("$qty × $name", 17f, R.color.ink, bold = true).apply { setPadding(0, dp(4), 0, 0) })
-        if (t.remark.isNotBlank()) box.addView(text(getString(R.string.kds_remark, t.remark), 15f, R.color.danger, bold = true).apply { setPadding(0, dp(4), 0, 0) })
+            t.startedAt?.let { getString(R.string.kds_started, hm.format(Date(it))) }, t.readyAt?.let { getString(R.string.kds_ready_at,
+                hm.format(Date(it))) }).joinToString("  ·  "), Type.Role.META, R.color.ink_soft))
+        for ((name, qty) in t.lines) box.addView(text("$qty × $name", Type.Role.AMOUNT, R.color.ink, bold = true).apply { setPadding(0, dp(4), 0, 0) })
+        if (t.remark.isNotBlank()) box.addView(text(getString(R.string.kds_remark, t.remark), Type.Role.TITLE, R.color.danger, bold = true).apply { setPadding(0, dp(4), 0, 0) })
         fun act(label: Int, primary: Boolean, to: String) =
             Ui.button(this, getString(label), primary, Type.Role.TITLE, minDp = 52) { Kds.setStatus(this, t, to); render() }
         val actions = when (t.status) {
@@ -160,7 +161,8 @@ class KitchenActivity : ParchiActivity() {
 
     private fun askTarget(b: Button) {
         val f = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(Kds.target(this@KitchenActivity).toString()); selectAll() }
-        AlertDialog.Builder(this).setTitle(R.string.kds_target_title).setView(LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(f, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) })
+        AlertDialog.Builder(this).setTitle(R.string.kds_target_title).setView(LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0)
+            addView(f, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) })
             .setPositiveButton(R.string.btn_ok) { _, _ ->
                 f.text.toString().trim().toIntOrNull()?.let { Kds.setTarget(this, it) }
                 b.text = getString(R.string.kds_target, Kds.target(this))
@@ -173,12 +175,6 @@ class KitchenActivity : ParchiActivity() {
         val s = (mins * 60).toLong().coerceAtLeast(0)
         return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
     }
-
-    private fun text(t: String, size: Float, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; Type.scaled(this, size); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     companion object {
         /** The least width a card reads well at. */

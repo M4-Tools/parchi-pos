@@ -1,6 +1,5 @@
 package com.parchipos.app
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.content.Intent
@@ -21,10 +20,10 @@ import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.RadioGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -124,7 +123,8 @@ class MainActivity : ParchiActivity() {
         }
     }
     /** A sync brought something: the menu may have changed (the cart never does). */
-    private val cloudChanged: () -> Unit = { if (!isFinishing) { reloadMenu(); renderCloudDot(); btnTables.visibility = if (!inTable && Tables.enabled(this)) View.VISIBLE else View.GONE; showKitchenNav() } }
+    private val cloudChanged: () -> Unit = { if (!isFinishing) { reloadMenu(); renderCloudDot()
+        btnTables.visibility = if (!inTable && Tables.enabled(this)) View.VISIBLE else View.GONE; showKitchenNav() } }
 
     private var menu: List<MenuItem> = emptyList()
     /** Insertion-ordered, so the bill lists items in the order they were rung up. */
@@ -648,10 +648,11 @@ class MainActivity : ParchiActivity() {
         val row = findViewById<LinearLayout>(R.id.navRow)
         row.visibility = if (inHeader) View.GONE else View.VISIBLE
         listOf(
-            Triple(R.id.btnTables, R.string.btn_tables, R.drawable.ic_nav_tables), Triple(R.id.btnKitchenNav, R.string.title_kitchen, R.drawable.ic_nav_kitchen), Triple(R.id.btnSales, R.string.btn_sales, R.drawable.ic_nav_sales),
+            Triple(R.id.btnTables, R.string.btn_tables, R.drawable.ic_nav_tables), Triple(R.id.btnKitchenNav, R.string.title_kitchen,
+                R.drawable.ic_nav_kitchen), Triple(R.id.btnSales, R.string.btn_sales, R.drawable.ic_nav_sales),
             Triple(R.id.btnLedger, R.string.btn_ledger, R.drawable.ic_nav_dues), Triple(R.id.btnMenu, R.string.btn_menu, R.drawable.ic_nav_menu),
             Triple(R.id.btnSettings, R.string.title_settings, R.drawable.ic_nav_settings),
-        ).forEachIndexed { i, (id, label, icon) ->
+        ).forEach { (id, label, icon) ->
             val b = findViewById<Button>(id)
             (b.parent as? ViewGroup)?.removeView(b)
             b.text = getString(label)
@@ -718,7 +719,7 @@ class MainActivity : ParchiActivity() {
                     l != null -> l.name + "\n" + Channels.label(this@MainActivity, ch)
                     else -> Channels.label(this@MainActivity, ch)
                 }
-                Type.scaled(this, if (twoLines) 12f else 14f)
+                Type.size(this, if (twoLines) Type.Role.LABEL else Type.Role.BODY)
                 gravity = Gravity.CENTER
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
@@ -806,7 +807,8 @@ class MainActivity : ParchiActivity() {
             if (grouped && cat != null) {
                 val h = TextView(this, null, 0, R.style.GridHeading).apply { text = cat.ifBlank { getString(R.string.other_items) } }
                 headings += h
-                itemGrid.addView(h, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (headings.size == 1) 4 else 12) })
+                itemGrid.addView(h, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (headings.size == 1) 4 else 12) })
             }
             addTileRows(items, cols, q, firstTopMargin = if (grouped && cat != null) 0 else 8)
         }
@@ -967,8 +969,10 @@ class MainActivity : ParchiActivity() {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     setBackgroundResource(R.drawable.tile)
-                    addView(TextView(this@MainActivity).apply { text = v.label; Type.size(this, Type.Role.AMOUNT); gravity = Gravity.CENTER; setTextColor(getColor(R.color.ink)); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                    addView(TextView(this@MainActivity).apply { text = rs(v.priceOn(key)); Type.size(this, Type.Role.BODY); gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD); setTextColor(getColor(R.color.accent)) })
+                    addView(TextView(this@MainActivity).apply { text = v.label
+                        Type.size(this, Type.Role.AMOUNT); gravity = Gravity.CENTER; setTextColor(getColor(R.color.ink)); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                    addView(TextView(this@MainActivity).apply { text = rs(v.priceOn(key)); Type.size(this, Type.Role.BODY); gravity = Gravity.CENTER
+                        setTypeface(typeface, Typeface.BOLD); setTextColor(getColor(R.color.accent)) })
                     setOnClickListener {
                         addLine(item.id + "|" + v.label, item.id, "${item.name} (${v.label})", v.priceOn(key), v.label, item.tax)
                         dialog.dismiss()
@@ -1164,7 +1168,7 @@ class MainActivity : ParchiActivity() {
 
     private fun stepper(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 18f
+        Type.size(this, Type.Role.AMOUNT)
         setPadding(0, 0, 0, 0)
         minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
         isAllCaps = false
@@ -1265,7 +1269,8 @@ class MainActivity : ParchiActivity() {
             setSelection(text.length)
         }
         val pad = dp(20)
-        val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+        val box = LinearLayout(this).apply { setPadding(pad, pad / 2, pad, 0)
+            addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
         AlertDialog.Builder(this)
             .setTitle(R.string.remark_title)
             .setView(box)
@@ -1530,7 +1535,8 @@ class MainActivity : ParchiActivity() {
         val pad = dp(24)
         val d = AlertDialog.Builder(this)
             .setTitle(R.string.packing_title)
-            .setView(LinearLayout(this).apply { setPadding(pad, dp(8), pad, 0); addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) })
+            .setView(LinearLayout(this).apply { setPadding(pad, dp(8), pad, 0)
+                addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) })
             .setPositiveButton(R.string.btn_apply, null)
             .setNegativeButton(android.R.string.cancel, null)
             .apply { if (packingEdited) setNeutralButton(R.string.btn_packing_auto) { _, _ -> packingEdited = false; renderCart() } }
@@ -1870,8 +1876,6 @@ class MainActivity : ParchiActivity() {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     companion object {
         private const val ROW_DP = 48

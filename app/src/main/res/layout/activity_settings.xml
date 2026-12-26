@@ -60,21 +60,21 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <TextView style="@style/FieldLabel" android:text="@string/label_printer_ip" />
+                <TextView style="@style/FieldLabel" android:text="@string/label_printer_ip" android:labelFor="@+id/printerIp" />
 
                 <EditText
                     android:id="@+id/printerIp"
                     style="@style/Field"
-                    android:hint="192.168.1.200"
+                    android:hint="@string/hint_printer_ip"
                     android:importantForAutofill="no"
                     android:inputType="text" />
 
-                <TextView style="@style/FieldLabel" android:text="@string/label_printer_port" />
+                <TextView style="@style/FieldLabel" android:text="@string/label_printer_port" android:labelFor="@+id/printerPort" />
 
                 <EditText
                     android:id="@+id/printerPort"
                     style="@style/Field"
-                    android:hint="9100"
+                    android:hint="@string/hint_printer_port"
                     android:importantForAutofill="no"
                     android:inputType="number" />
 
@@ -208,21 +208,21 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <TextView style="@style/FieldLabel" android:text="@string/label_printer_ip" />
+                <TextView style="@style/FieldLabel" android:text="@string/label_printer_ip" android:labelFor="@+id/kitchenIp" />
 
                 <EditText
                     android:id="@+id/kitchenIp"
                     style="@style/Field"
-                    android:hint="192.168.1.200"
+                    android:hint="@string/hint_printer_ip"
                     android:importantForAutofill="no"
                     android:inputType="text" />
 
-                <TextView style="@style/FieldLabel" android:text="@string/label_printer_port" />
+                <TextView style="@style/FieldLabel" android:text="@string/label_printer_port" android:labelFor="@+id/kitchenPort" />
 
                 <EditText
                     android:id="@+id/kitchenPort"
                     style="@style/Field"
-                    android:hint="9100"
+                    android:hint="@string/hint_printer_port"
                     android:importantForAutofill="no"
                     android:inputType="number" />
 
@@ -402,7 +402,7 @@
                 android:textSize="@dimen/type_meta"
                 android:visibility="gone" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_shop_name" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_shop_name" android:labelFor="@+id/shopName" />
             <EditText
                 android:id="@+id/shopName"
                 style="@style/Field"
@@ -410,7 +410,7 @@
                 android:inputType="textCapWords" />
 
             <!-- The name the GSTIN is registered to, printed under the brand when it differs. -->
-            <TextView style="@style/FieldLabel" android:text="@string/label_legal_name" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_legal_name" android:labelFor="@+id/legalName" />
             <EditText
                 android:id="@+id/legalName"
                 style="@style/Field"
@@ -418,21 +418,21 @@
                 android:importantForAutofill="no"
                 android:inputType="textCapWords" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_address" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_address" android:labelFor="@+id/address" />
             <EditText
                 android:id="@+id/address"
                 style="@style/Field"
                 android:importantForAutofill="no"
                 android:inputType="textPostalAddress|textCapWords" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_phone" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_phone" android:labelFor="@+id/phone" />
             <EditText
                 android:id="@+id/phone"
                 style="@style/Field"
                 android:importantForAutofill="no"
                 android:inputType="phone" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_gstin" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_gstin" android:labelFor="@+id/gstin" />
             <EditText
                 android:id="@+id/gstin"
                 style="@style/Field"
@@ -466,7 +466,7 @@
                     android:layout_weight="1"
                     android:orientation="vertical">
 
-                    <TextView style="@style/FieldLabel" android:text="@string/label_gst_rate" />
+                    <TextView style="@style/FieldLabel" android:text="@string/label_gst_rate" android:labelFor="@+id/gstRate" />
                     <EditText
                         android:id="@+id/gstRate"
                         style="@style/Field"
@@ -481,7 +481,7 @@
                     android:layout_weight="1"
                     android:orientation="vertical">
 
-                    <TextView style="@style/FieldLabel" android:text="@string/label_sac" />
+                    <TextView style="@style/FieldLabel" android:text="@string/label_sac" android:labelFor="@+id/sac" />
                     <EditText
                         android:id="@+id/sac"
                         style="@style/Field"
@@ -498,7 +498,7 @@
                 android:textColor="@color/ink_faint"
                 android:textSize="@dimen/type_label" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_footer" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_footer" android:labelFor="@+id/footer" />
             <EditText
                 android:id="@+id/footer"
                 style="@style/Field"
@@ -550,7 +550,7 @@
 
             <TextView style="@style/SectionLabel" android:text="@string/label_sync" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_sync_key" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_sync_key" android:labelFor="@+id/syncKey" />
             <EditText
                 android:id="@+id/syncKey"
                 style="@style/Field"
@@ -558,7 +558,7 @@
                 android:importantForAutofill="no"
                 android:inputType="textVisiblePassword|textNoSuggestions" />
 
-            <TextView style="@style/FieldLabel" android:text="@string/label_sync_server" />
+            <TextView style="@style/FieldLabel" android:text="@string/label_sync_server" android:labelFor="@+id/serverUrl" />
             <EditText
                 android:id="@+id/serverUrl"
                 style="@style/Field"

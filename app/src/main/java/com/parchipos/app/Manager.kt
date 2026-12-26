@@ -10,8 +10,8 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -101,10 +101,11 @@ object Manager {
 
     /** What a screen of totals shows instead while [totalsHidden]: why, and the way in. */
     fun lockedPanel(a: Activity, onOpen: () -> Unit): View = LinearLayout(a).apply {
-        val gap = (16 * a.resources.displayMetrics.density).toInt()
+        val gap = a.dp(16)
         orientation = LinearLayout.VERTICAL
         setPadding(0, gap, 0, 0)
-        addView(TextView(a).apply { text = a.getString(R.string.needs_manager_body, actionName(a, Rules.STAFF_SEES_TOTALS)); Type.size(this, Type.Role.TITLE); setTextColor(a.getColor(R.color.ink_soft)) })
+        addView(TextView(a).apply { text = a.getString(R.string.needs_manager_body, actionName(a, Rules.STAFF_SEES_TOTALS))
+            Type.size(this, Type.Role.TITLE); setTextColor(a.getColor(R.color.ink_soft)) })
         addView(Button(a).apply {
             text = a.getString(R.string.btn_unlock); isAllCaps = false
             setTextColor(a.getColor(R.color.on_accent)); setBackgroundResource(R.drawable.btn_primary)
@@ -205,7 +206,7 @@ object Manager {
             return
         }
         val ui = Handler(Looper.getMainLooper())
-        val pad = (20 * a.resources.displayMetrics.density).toInt()
+        val pad = a.dp(20)
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad / 2, pad, 0)
@@ -219,7 +220,7 @@ object Manager {
         val input = EditText(a).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = a.getString(R.string.hint_pin)
-            textSize = 24f
+            Type.size(this, Type.Role.SCREEN)
             gravity = Gravity.CENTER
             letterSpacing = 0.3f
             imeOptions = EditorInfo.IME_ACTION_DONE
@@ -285,7 +286,7 @@ object Manager {
                             input.isEnabled = true
                             ok.isEnabled = true
                             input.requestFocus()
-                            status.text = a.getString(R.string.pin_wrong_left, result.triesLeft)
+                            status.text = a.resources.getQuantityString(R.plurals.pin_wrong_left, result.triesLeft, result.triesLeft)
                         }
                         is Check.LockedOut -> {
                             input.setText("")

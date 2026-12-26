@@ -31,13 +31,10 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      # Pinned rather than relying on whatever Gradle the runner image ships:
-      # AGP 8.5.2 requires Gradle 8.7+, and an image bump could silently break
-      # this months from now.
+      # Caching only: the Gradle version is the wrapper's (gradle/wrapper),
+      # the same one everybody builds with.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
       # A release build only happens once a keystore secret exists; until then
       # the debug APK is what gets published, which is fine for sideloading.
@@ -53,7 +50,7 @@ jobs:
       # Pure-Kotlin tests (print routing, summaries). Fast, and the only
       # check this app gets before a phone runs it.
       - name: Unit tests
-        run: gradle testDebugUnitTest --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build APK
         env:
@@ -63,9 +60,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_FILE" ]; then
-            gradle assembleRelease --no-daemon --stacktrace
+            ./gradlew assembleRelease --no-daemon --stacktrace
           else
-            gradle assembleDebug --no-daemon --stacktrace
+            ./gradlew assembleDebug --no-daemon --stacktrace
           fi
 
       # One fixed filename so the "latest release" download URL never changes.

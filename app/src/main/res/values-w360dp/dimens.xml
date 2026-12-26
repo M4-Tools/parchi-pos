@@ -2,6 +2,8 @@
 <resources>
     <!-- Most phones. The scale is explained in values/dimens.xml. -->
     <dimen name="type_figure">40sp</dimen>
+    <dimen name="type_screen">26sp</dimen>
+    <dimen name="type_heading">22sp</dimen>
     <dimen name="type_amount">16sp</dimen>
     <dimen name="type_title">15sp</dimen>
     <dimen name="type_body">14sp</dimen>

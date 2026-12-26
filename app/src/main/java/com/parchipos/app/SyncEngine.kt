@@ -199,7 +199,8 @@ object SyncEngine {
             .put("printLog", JSONArray(PrintLog.text().lines().take(50)))
             .put("printers", JSONArray()
                 .put(JSONObject().put("role", "Bill").put("kind", if (bill.bluetooth) "Bluetooth ${bill.label}" else "Wi-Fi ${bill.label}"))
-                .put(JSONObject().put("role", "Kitchen").put("kind", if (kitchen.sameAsBill) "Same as bill" else if (kitchen.target.bluetooth) "Bluetooth ${kitchen.target.label}" else "Wi-Fi ${kitchen.target.label}")))
+                .put(JSONObject().put("role", "Kitchen").put("kind",
+                    if (kitchen.sameAsBill) "Same as bill" else if (kitchen.target.bluetooth) "Bluetooth ${kitchen.target.label}" else "Wi-Fi ${kitchen.target.label}")))
     }
 
     /** The first download's oldest day, kept so Sales knows which days to fetch when opened. */

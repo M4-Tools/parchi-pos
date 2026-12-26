@@ -5,7 +5,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -268,7 +267,8 @@ class StoreTest {
     @Test fun csvExportIsUnchanged() {
         Sales.record(c, sale(1).copy(lines = listOf(SaleLine("Tea, hot", 19.99, 2))))
         val csv = Sales.toCsv(Sales.all(c)).lines()
-        assertEquals("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total,order_type,channel,channel_order_id,listing_name,packing,paid_cash,paid_upi,foc,foc_worth,customer_phone", csv[0])
+        assertEquals("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total," +
+            "order_type,channel,channel_order_id,listing_name,packing,paid_cash,paid_upi,foc,foc_worth,customer_phone", csv[0])
         assertTrue(csv[1].contains("\"Tea, hot\",,2,19.99,39.98,0.00,,39.98"))
     }
 

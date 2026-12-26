@@ -1,9 +1,7 @@
 package com.parchipos.app
 
-import java.util.Locale
-import java.text.SimpleDateFormat
-import org.json.JSONObject
 import android.content.Context
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +12,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 /**
  * Freebie (FOC) offers and add-ons, moving a platform order to the right

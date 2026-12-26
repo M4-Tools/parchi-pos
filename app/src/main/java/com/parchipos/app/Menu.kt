@@ -244,7 +244,8 @@ object Menu {
         o.putOrRemove("categoryId", categoryId)
         o.put("variants", JSONArray().apply {
             // A size's platform prices are set in the portal: an edit here keeps them (matched by size id).
-            val kept = base?.optJSONArray("variants")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.associate { it.optString("id") to it.optJSONObject("channelPrices") } }.orEmpty()
+            val kept = base?.optJSONArray("variants")?.let { a ->
+                (0 until a.length()).mapNotNull { a.optJSONObject(it) }.associate { it.optString("id") to it.optJSONObject("channelPrices") } }.orEmpty()
             item.variants.forEach {
                 val v = JSONObject().put("id", it.id.ifEmpty { Store.randomId("v") }).put("label", it.label).put("price", Protocol.paise(it.price))
                 kept[it.id]?.let { cp -> v.put("channelPrices", cp) }

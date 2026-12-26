@@ -258,7 +258,6 @@ object Payouts {
     fun listings(c: Context, channel: String): List<Listing> = reading(c).listings(channel)
     fun setListings(c: Context, channel: String, list: List<Listing>) = writing(c) { it.setListings(channel, list) }
 
-
     /** Every account of [channels]: each listing, or the platform itself when it has none. */
     fun accounts(c: Context, channels: List<String>): List<Account> =
         channels.flatMap { ch -> listings(c, ch).map { Account(ch, it) }.ifEmpty { listOf(Account(ch)) } }
@@ -429,7 +428,8 @@ object Payouts {
         }
         val e = week.expected
         // The week's figures on its totals (as the statement has them): they may differ from the column sums by paise.
-        sb.append(listOf("WEEK TOTAL", "", "", "", m(e.food), m(e.packing), m(e.discount), m(e.commission), m(e.fees), m(e.gst), m(e.tds), m(e.foodGst), m(e.ads), m(e.payout)).joinToString(",")).append('\n')
+        sb.append(listOf("WEEK TOTAL", "", "", "", m(e.food), m(e.packing), m(e.discount), m(e.commission), m(e.fees), m(e.gst), m(e.tds), m(e.foodGst), m(e.ads),
+            m(e.payout)).joinToString(",")).append('\n')
         week.received?.let {
             if (it.adjustment != 0.0) sb.append("ADJUSTMENTS,,,,,,,,,,,,,${m(it.adjustment)}\n")
             sb.append("RECEIVED,${it.ref},,,,,,,,,,,,${m(it.amount)}\nDIFFERENCE,,,,,,,,,,,,,${m(week.difference ?: 0.0)}\n")

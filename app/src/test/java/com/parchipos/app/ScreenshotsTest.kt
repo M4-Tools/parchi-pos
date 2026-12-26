@@ -57,7 +57,8 @@ class ScreenshotsTest {
             override fun request(method: String, url: String, bearer: String?, body: String?): Pair<Int, String> {
                 val msgs = JSONObject(body ?: "{}").optJSONArray("messages") ?: JSONArray()
                 val changes = (0 until msgs.length()).map { msgs.getJSONObject(it) }.firstOrNull { it.optString("type") == "push" }?.getJSONArray("changes") ?: JSONArray()
-                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id", it.getString("id")).put("seq", 1000 + i)) } }
+                val acks = JSONArray().apply { for (i in 0 until changes.length()) changes.getJSONObject(i).let { put(JSONObject().put("kind", it.getString("kind")).put("id",
+                    it.getString("id")).put("seq", 1000 + i)) } }
                 return 200 to JSONObject().put("protocol", 1).put("messages", JSONArray()
                     .put(JSONObject().put("type", "hello").put("serverTime", System.currentTimeMillis()).put("invoiceSerials", JSONObject()))
                     .put(JSONObject().put("type", "ack").put("results", acks))
@@ -98,7 +99,8 @@ class ScreenshotsTest {
             for (kind in listOf("menuItem", "category")) Store.records(c, kind, includeDeleted = true).forEach { Store.deleteRow(c, kind, it.id) }
             for (kind in listOf("rules", "category", "menuItem", "customer")) {
                 val recs = shop.optJSONArray(kind) ?: continue
-                for (i in 0 until recs.length()) recs.getJSONObject(i).let { if (!it.optBoolean("deleted")) apply(kind, it.getString("id"), it.optString("outletId").takeIf { o -> o.isNotEmpty() && o != "null" }?.let { me.outletId }, it.getJSONObject("data")) }
+                for (i in 0 until recs.length()) recs.getJSONObject(i).let { if (!it.optBoolean("deleted")) apply(kind, it.getString("id"),
+                    it.optString("outletId").takeIf { o -> o.isNotEmpty() && o != "null" }?.let { me.outletId }, it.getJSONObject("data")) }
             }
             val outlet = (0 until shop.getJSONArray("outlet").length()).map { shop.getJSONArray("outlet").getJSONObject(it) }.first { it.getJSONObject("data").optString("name") == "Main" }
             apply("outlet", me.outletId, me.outletId, outlet.getJSONObject("data").put("serviceCharge", JSONObject().put("pct", 5).put("label", "Service charge"))
@@ -131,7 +133,8 @@ class ScreenshotsTest {
         for (k in 0 until 14) {
             val dev = listOf("dev_tab" to ("A" to "Tab"), me.deviceId to ("B" to "Galla"), "dev_jatin" to ("C" to "Jatin Phone"))[k % 3]
             val t = now - (14 - k) * 17 * 60_000L
-            val lines = (0..(k % 3)).map { j -> items[(k * 7 + j * 5) % items.size].let { SaleLine(it.name, it.price, 1 + (k + j) % 2, itemId = it.id.ifEmpty { null }, variant = it.variant, taxRate = it.tax) } }
+            val lines = (0..(k % 3)).map { j -> items[(k * 7 + j * 5) % items.size].let { SaleLine(it.name, it.price, 1 + (k + j) % 2, itemId = it.id.ifEmpty { null },
+                variant = it.variant, taxRate = it.tax) } }
             val credit = k == 9 && customers.isNotEmpty()
             val sale = Sale(
                 id = Sales.billId(t, dev.second.first, k / 3 + 1), token = k / 3 + 1, time = t, updatedAt = t, lines = lines,
@@ -164,7 +167,8 @@ class ScreenshotsTest {
         Tables.send(c, t5.id, listOf(line(2, 1)))
     }
 
-    private fun line(i: Int, qty: Int, note: String = "") = items[i % items.size].let { Tables.Line(it.name, it.price, qty, note, itemId = it.id.ifEmpty { null }, variant = it.variant, taxRate = it.tax) }
+    private fun line(i: Int, qty: Int, note: String = "") = items[i % items.size].let { Tables.Line(it.name, it.price, qty, note, itemId = it.id.ifEmpty { null },
+        variant = it.variant, taxRate = it.tax) }
 
     // ---- rendering ----
 
@@ -289,8 +293,10 @@ class ScreenshotsTest {
         Stock.addPurchase(c, today, maida.id, 10.0, 400.0, "", "")
         Bom.saveRecipe(c, Bom.Recipe("", Bom.STOCK, null, null, batter.id, "Waffle batter", 2.0, listOf(Bom.Line(maida.id, 1.0, "kg"), Bom.Line(milk.id, 1000.0, "ml", 5.0))))
         Suppliers.saveSupplier(c, Suppliers.Supplier("", "Amul Dairy", "9000000001", "", "", 1200.0, true, ""))
-        for (k in 1..6) Sales.record(c, Sale(id = "kds$k", uid = "kds$k", token = 40 + k, time = System.currentTimeMillis() - k * 4 * 60_000L, payment = "CASH", customer = "Ravi", customerPhone = "9000000001",
-            lines = (1..(1 + k % 3)).map { SaleLine(listOf("Triple Chocolate Waffle (Mini)", "Rajwadi Kulfi Shake", "Paneer Steam Momos (Full)")[it % 3], 100.0, it) }, kot = true, remark = if (k == 2) "less spicy" else ""))
+        for (k in 1..6) Sales.record(c, Sale(id = "kds$k", uid = "kds$k", token = 40 + k, time = System.currentTimeMillis() - k * 4 * 60_000L, payment = "CASH",
+            customer = "Ravi", customerPhone = "9000000001",
+            lines = (1..(1 + k % 3)).map { SaleLine(listOf("Triple Chocolate Waffle (Mini)", "Rajwadi Kulfi Shake", "Paneer Steam Momos (Full)")[it % 3], 100.0, it) }, kot =
+                true, remark = if (k == 2) "less spicy" else ""))
         shot("${prefix}13-kitchen", Robolectric.buildActivity(KitchenActivity::class.java).setup().get())
         val stock = Robolectric.buildActivity(StockActivity::class.java).setup().get()
         shot("${prefix}14-stock", stock)
@@ -333,7 +339,8 @@ class ScreenshotsTest {
         )
         busy.forEachIndexed { k, (ch, disc, n) ->
             val t = now - (k + 1) * 9 * 60_000L
-            val lines = (0 until n).map { j -> SaleLine(listOf("Triple Chocolate Waffle (Mini)", "Rajwadi Kulfi Shake", "Paneer Steam Momos (Full)", "pista cup", "Nutella Waffle (2 Pc)")[(k + j) % 5], listOf(149.0, 109.0, 100.0, 10.0, 179.0)[(k + j) % 5], 1 + j % 2) }
+            val lines = (0 until n).map { j -> SaleLine(listOf("Triple Chocolate Waffle (Mini)", "Rajwadi Kulfi Shake", "Paneer Steam Momos (Full)", "pista cup",
+                "Nutella Waffle (2 Pc)")[(k + j) % 5], listOf(149.0, 109.0, 100.0, 10.0, 179.0)[(k + j) % 5], 1 + j % 2) }
             val sale = Sale(id = Sales.billId(t, "D", 20 + k), token = 20 + k, time = t, updatedAt = t, lines = lines,
                 payment = if (ch != null) ONLINE else listOf("UPI", "CASH")[k % 2], customer = "", letter = "D",
                 discount = disc, discountReason = if (disc > 0) "Platform offer" else "", deviceId = "dev_suraj", origin = "Suraj", phone = "Suraj",

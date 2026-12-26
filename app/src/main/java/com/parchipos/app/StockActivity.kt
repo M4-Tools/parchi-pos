@@ -2,7 +2,6 @@ package com.parchipos.app
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -32,7 +31,6 @@ class StockActivity : ParchiActivity() {
     private lateinit var dayLabel: TextView
     private val day: Calendar = Calendar.getInstance()
     private val dayKey: String get() = KEY.format(day.time)
-    private var pendingCsv: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,7 +88,7 @@ class StockActivity : ParchiActivity() {
         val flagged = rows.filter { it.flagged }
         val short = flagged.mapNotNull { it.varianceValue }.filter { it < 0 }.sum()
         body.addView(text(
-            if (counted == 0) getString(R.string.stock_not_counted, rows.size)
+            if (counted == 0) resources.getQuantityString(R.plurals.stock_not_counted, rows.size, rows.size)
             else resources.getQuantityString(R.plurals.stock_summary, flagged.size, flagged.size, counted, rows.size) +
                 (if (short < 0) "  ·  " + getString(R.string.stock_short_value, MainActivity.rs(-Math.round(short * 100) / 100.0)) else ""),
             Type.Role.BODY, if (flagged.isEmpty()) R.color.ink_soft else R.color.danger, bold = flagged.isNotEmpty(),
@@ -106,7 +104,8 @@ class StockActivity : ParchiActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 setPadding(dp(4), dp(6), dp(4), dp(6))
                 if (l.low || l.qty < 0) setBackgroundResource(R.drawable.tile_danger)
-                addView(text(l.item.name + if (l.item.kind == Stock.SEMI) "  · " + getString(R.string.stock_kind_semi_short) else "", Type.Role.BODY, R.color.ink), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(text(l.item.name + if (l.item.kind == Stock.SEMI) "  · " + getString(R.string.stock_kind_semi_short) else "", Type.Role.BODY, R.color.ink),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 addView(text("${Stock.qty(l.qty)} ${l.item.unit}" + when {
                     l.qty < 0 -> "  " + getString(R.string.stock_negative)
                     l.low -> "  " + getString(R.string.stock_reorder, Stock.qty(l.item.reorder))
@@ -133,7 +132,7 @@ class StockActivity : ParchiActivity() {
         }
 
         body.addView(Ui.button(this, getString(R.string.btn_export_stock)) {
-            export(Stock.toCsv(dayKey, rows), "stock-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(day.time)}.csv")
+            saveCsv(Stock.toCsv(dayKey, rows), "stock-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(day.time)}.csv")
         }, Ui.fullWidth(this, top = 18))
     }
 
@@ -166,7 +165,8 @@ class StockActivity : ParchiActivity() {
             "" -> getString(R.string.stock_opening_counted)
             else -> getString(R.string.stock_opening_from, shortDay(r.openingFrom))
         }
-        box.addView(text((if (r.produced != 0.0 || r.usedInProduction != 0.0) getString(R.string.stock_sum_production, Stock.qty(r.opening), Stock.qty(r.purchased), Stock.qty(r.produced), Stock.qty(r.sold), Stock.qty(r.wasted), Stock.qty(r.usedInProduction), Stock.qty(r.expected))
+        box.addView(text((if (r.produced != 0.0 || r.usedInProduction != 0.0) getString(R.string.stock_sum_production, Stock.qty(r.opening), Stock.qty(r.purchased),
+            Stock.qty(r.produced), Stock.qty(r.sold), Stock.qty(r.wasted), Stock.qty(r.usedInProduction), Stock.qty(r.expected))
             else getString(R.string.stock_sum, Stock.qty(r.opening), Stock.qty(r.purchased), Stock.qty(r.sold), Stock.qty(r.wasted), Stock.qty(r.expected))) +
             (r.counted?.let { "   ·   " + getString(R.string.stock_counted, Stock.qty(it)) } ?: ""), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(4), 0, 0) })
         val linked = r.item.uses.isNotEmpty() || Bom.current(this).any { rc -> rc.lines.any { it.stockId == r.item.id } }
@@ -217,7 +217,8 @@ class StockActivity : ParchiActivity() {
                 AlertDialog.Builder(this@StockActivity).setTitle(b.number).setMessage(used)
                     .setPositiveButton(R.string.btn_ok, null)
                     .setNegativeButton(R.string.void_batch) { _, _ ->
-                        Dialogs.askReason(this@StockActivity, getString(R.string.void_batch_title, b.number), getString(R.string.void_batch)) { why -> Bom.voidBatch(this@StockActivity, b.id, why); render() }
+                        Dialogs.askReason(this@StockActivity, getString(R.string.void_batch_title, b.number),
+                            getString(R.string.void_batch)) { why -> Bom.voidBatch(this@StockActivity, b.id, why); render() }
                     }.show()
             }
         }
@@ -237,17 +238,20 @@ class StockActivity : ParchiActivity() {
                 .setNegativeButton(android.R.string.cancel, null).show()
             return
         }
-        AlertDialog.Builder(this).setTitle(R.string.production_pick).setItems(ready.map { it.name + "  (" + getString(R.string.recipe_yield, Stock.qty(it.yieldQty), items[it.stockId]?.unit ?: "") + ")" }.toTypedArray()) { _, i ->
+        AlertDialog.Builder(this).setTitle(R.string.production_pick).setItems(ready.map { it.name + "  (" +
+            getString(R.string.recipe_yield, Stock.qty(it.yieldQty), items[it.stockId]?.unit ?: "") + ")" }.toTypedArray()) { _, i ->
             val r = ready[i]
             val unit = items[r.stockId]?.unit ?: ""
             val count = EditText(this).apply { hint = getString(R.string.hint_batches); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; setText("1") }
-            val made = EditText(this).apply { hint = getString(R.string.hint_produced, unit); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; setText(Stock.qty(r.yieldQty)) }
+            val made = EditText(this).apply { hint = getString(R.string.hint_produced,
+                unit); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; setText(Stock.qty(r.yieldQty)) }
             val spoiled = EditText(this).apply { hint = getString(R.string.hint_spoiled, unit); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
             val why = EditText(this).apply { hint = getString(R.string.hint_spoiled_reason) }
             val needs = text("", Type.Role.META, R.color.ink_soft)
             fun showNeeds() {
                 val n = count.text.toString().trim().toDoubleOrNull() ?: 0.0
-                needs.text = getString(R.string.production_takes) + "\n" + Bom.explode(r, n * r.yieldQty, items).entries.joinToString("\n") { (id, q) -> "−${Stock.qty(q)} ${items[id]?.unit ?: ""} ${items[id]?.name ?: "?"}" }
+                needs.text = getString(R.string.production_takes) + "\n" +
+                    Bom.explode(r, n * r.yieldQty, items).entries.joinToString("\n") { (id, q) -> "−${Stock.qty(q)} ${items[id]?.unit ?: ""} ${items[id]?.name ?: "?"}" }
             }
             count.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, c: Int, after: Int) {}
@@ -387,7 +391,8 @@ class StockActivity : ParchiActivity() {
             // A known material: loose in its unit, or one of its packs. A new one: pick its unit.
             if (i != null) {
                 val choices = listOf<Stock.Pack?>(null) + i.packs
-                AlertDialog.Builder(this).setItems(choices.map { it?.let { p -> "${p.name} (${Stock.qty(p.qty)} ${i.unit})" } ?: getString(R.string.purchase_loose, i.unit) }.toTypedArray()) { _, k -> pack = choices[k]; showUnit() }.show()
+                AlertDialog.Builder(this).setItems(choices.map { it?.let { p -> "${p.name} (${Stock.qty(p.qty)} ${i.unit})" } ?: getString(R.string.purchase_loose,
+                    i.unit) }.toTypedArray()) { _, k -> pack = choices[k]; showUnit() }.show()
             } else AlertDialog.Builder(this).setItems(Stock.UNITS.toTypedArray()) { _, k -> unit = Stock.UNITS[k]; showUnit() }.show()
         }
         fun pickItem() {
@@ -408,7 +413,8 @@ class StockActivity : ParchiActivity() {
         val cost = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }
         val supplier = AutoCompleteTextView(this).apply {
             threshold = 1
-            setAdapter(ArrayAdapter(this@StockActivity, android.R.layout.simple_dropdown_item_1line, (Suppliers.all(this@StockActivity).map { it.name } + Stock.suppliers(this@StockActivity)).distinct()))
+            setAdapter(ArrayAdapter(this@StockActivity, android.R.layout.simple_dropdown_item_1line,
+                (Suppliers.all(this@StockActivity).map { it.name } + Stock.suppliers(this@StockActivity)).distinct()))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         }
         val billNo = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
@@ -454,10 +460,12 @@ class StockActivity : ParchiActivity() {
                         val buy = Stock.addPurchase(this, dayKey, mat.id, q, rupees, sup, note.text.toString(), account?.id, billNo.text.toString(),
                             p?.let { x -> "${Stock.qty(count)} × ${x.name}" } ?: "")
                         // Paid on the spot: the payment goes on the supplier's account with it, and cash leaves the till.
-                        if (account != null && paidBy != null && rupees > 0) Suppliers.pay(this, account.id, dayKey, rupees, paidBy!!, billNo.text.toString().let { b -> if (b.isBlank()) "" else "bill $b" }, buy.id)
+                        if (account != null && paidBy != null && rupees > 0) Suppliers.pay(this, account.id, dayKey, rupees, paidBy!!,
+                            billNo.text.toString().let { b -> if (b.isBlank()) "" else "bill $b" }, buy.id)
                     }
                     Toast.makeText(this, getString(R.string.purchase_saved, Stock.qty(q), mat.unit, mat.name) +
-                        if (account != null && rupees > 0) "  ·  " + (if (paidBy == null) getString(R.string.purchase_owed_to, account.name) else getString(R.string.purchase_paid_to, account.name)) else "", Toast.LENGTH_LONG).show()
+                        if (account != null && rupees > 0) "  ·  " + (if (paidBy == null) getString(R.string.purchase_owed_to,
+                            account.name) else getString(R.string.purchase_paid_to, account.name)) else "", Toast.LENGTH_LONG).show()
                     d.dismiss()
                     render()
                 }
@@ -473,31 +481,6 @@ class StockActivity : ParchiActivity() {
 
     // ── export ──────────────────────────────────────────────────────────
 
-    private fun export(csv: String, name: String) {
-        pendingCsv = csv
-        try {
-            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/csv").putExtra(Intent.EXTRA_TITLE, name), REQ_EXPORT)
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.export_no_picker, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    @Deprecated("Uses the platform's result callback, like Sales")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_EXPORT) return
-        val csv = pendingCsv
-        pendingCsv = null
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null || csv == null) return
-        try {
-            contentResolver.openOutputStream(uri)!!.use { it.write(csv.toByteArray()) }
-            Toast.makeText(this, R.string.export_ok, Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, getString(R.string.export_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
-        }
-    }
-
     // ── views ───────────────────────────────────────────────────────────
 
     private fun buttonRow(vararg buttons: Pair<String, () -> Unit>): View {
@@ -505,16 +488,8 @@ class StockActivity : ParchiActivity() {
             .apply { layoutParams = Ui.fullWidth(this@StockActivity, top = 8) }
     }
 
-    private fun heading(t: String) = TextView(this, null, 0, R.style.GridHeading).apply { text = t; setPadding(0, dp(18), 0, dp(2)) }
-
-    private fun text(t: String, role: Type.Role, colour: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t
-        Type.size(this, role)
-        setTextColor(getColor(colour))
-        if (bold) setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun pad(v: View) = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
+    private fun pad(v: View) = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0)
+        addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
 
     private fun dayButton(label: String, says: Int, onClick: () -> Unit) = Ui.button(this, label, role = Type.Role.TITLE, onClick = onClick).apply {
         contentDescription = getString(says)
@@ -525,11 +500,8 @@ class StockActivity : ParchiActivity() {
 
     private fun shortDay(key: String): String = runCatching { SimpleDateFormat("d MMM", Locale.getDefault()).format(KEY.parse(key)!!) }.getOrDefault(key)
 
-    private fun dp(v: Int): Int = Ui.dp(this, v)
-
     companion object {
         const val EXTRA_DAY = "day"
-        private const val REQ_EXPORT = 41
         private val KEY = SimpleDateFormat("yyyyMMdd", Locale.US)
     }
 }

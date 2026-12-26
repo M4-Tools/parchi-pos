@@ -245,7 +245,8 @@ object Sales {
      */
     fun settle(c: Context, uid: String, payment: String, customer: String = "", split: Map<String, Double> = emptyMap(), phone: String = "") = edit(c, uid, "payment", null) {
         val name = customer.trim().ifBlank { it.customer }
-        it.copy(payment = payment, split = if (payment == SPLIT) split else emptyMap(), customer = name, customerId = if (payment == CREDIT) Customers.ensure(c, name) else null, settledAt = Cloud.now(c),
+        it.copy(payment = payment, split = if (payment == SPLIT) split else emptyMap(), customer = name,
+            customerId = if (payment == CREDIT) Customers.ensure(c, name) else null, settledAt = Cloud.now(c),
             customerPhone = Contacts.normalize(phone).ifEmpty { it.customerPhone })
     }
 
@@ -389,7 +390,8 @@ object Sales {
     fun toCsv(sales: List<Sale>): String {
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val time = SimpleDateFormat("HH:mm", Locale.US)
-        val sb = StringBuilder("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total,order_type,channel,channel_order_id,listing_name,packing,paid_cash,paid_upi,foc,foc_worth,customer_phone\n")
+        val sb = StringBuilder("date,time,token,bill_id,phone,customer,payment,status,void_reason,item,note,qty,rate,amount,bill_discount,discount_reason,bill_total," +
+            "order_type,channel,channel_order_id,listing_name,packing,paid_cash,paid_upi,foc,foc_worth,customer_phone\n")
         for (s in sales) {
             val d = Date(s.time)
             for (l in s.lines) {

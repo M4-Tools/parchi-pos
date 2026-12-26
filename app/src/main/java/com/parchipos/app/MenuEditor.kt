@@ -13,8 +13,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.widget.AutoCompleteTextView
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -47,7 +47,7 @@ class MenuEditor(
     /** Runs a price change as the owner (a manager where the outlet has no owner PIN). */
     private val asOwner: (() -> Unit) -> Unit = asManager,
 ) {
-    private fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = a.dp(v)
     private val match = LinearLayout.LayoutParams.MATCH_PARENT
     private val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
 
@@ -460,7 +460,8 @@ class MenuEditor(
         form.addView(row(top = 8).apply {
             addView(Space(a), LinearLayout.LayoutParams(0, 1, 1f))
             addView(Type.text(a, a.getString(R.string.grid_menu), Type.Role.LABEL, R.color.ink_soft, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(menuWidth, wrap))
-            addView(Type.text(a, accountLabel(account), Type.Role.LABEL, R.color.ink_soft, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(84), wrap).apply { marginStart = dp(10) })
+            addView(Type.text(a, accountLabel(account), Type.Role.LABEL, R.color.ink_soft, bold = true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(dp(84), wrap).apply { marginStart = dp(10) })
         })
         var lastCat: String? = null
         val lines = items.associate { item ->

@@ -32,10 +32,11 @@
             android:textColor="@color/ink" />
     </RadioGroup>
 
+    <TextView style="@style/FieldLabel" android:text="@string/btn_discount" android:labelFor="@+id/discValue" />
+
     <EditText
         android:id="@+id/discValue"
         style="@style/Field"
-        android:layout_marginTop="8dp"
         android:importantForAutofill="no"
         android:inputType="numberDecimal" />
 
@@ -47,7 +48,7 @@
         android:textColor="@color/ink_soft"
         android:textSize="@dimen/type_meta" />
 
-    <TextView style="@style/FieldLabel" android:text="@string/label_disc_reason" />
+    <TextView style="@style/FieldLabel" android:text="@string/label_disc_reason" android:labelFor="@+id/discReason" />
 
     <EditText
         android:id="@+id/discReason"

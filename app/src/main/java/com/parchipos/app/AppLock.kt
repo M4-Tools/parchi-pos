@@ -77,6 +77,47 @@ abstract class ParchiActivity : Activity() {
         lockCheck.removeCallbacks(checkLock)
     }
 
+    // ── saving a file ─────────────────────────────────────────────────
+
+    private var pendingCsv: String? = null
+
+    /**
+     * Through the system's Save dialog: it lands wherever the shop wants
+     * (Downloads, Drive) with no storage permission and no FileProvider.
+     */
+    protected fun saveCsv(csv: String, name: String) {
+        pendingCsv = csv
+        val pick = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("text/csv")
+            .putExtra(Intent.EXTRA_TITLE, name)
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(pick, REQ_SAVE_CSV)
+        } catch (_: Exception) {
+            toast(getString(R.string.export_no_picker))
+        }
+    }
+
+    @Deprecated("The platform's own result callback: there is no AndroidX here")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_SAVE_CSV) return
+        val csv = pendingCsv
+        pendingCsv = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null || csv == null) return
+        try {
+            contentResolver.openOutputStream(uri)!!.use { it.write(csv.toByteArray()) }
+            toast(getString(R.string.export_ok))
+        } catch (e: Exception) {
+            toast(getString(R.string.export_failed, e.message ?: ""))
+        }
+    }
+
+    private companion object {
+        const val REQ_SAVE_CSV = 90
+    }
+
     private fun showLock() {
         startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
         @Suppress("DEPRECATION")
@@ -105,7 +146,7 @@ class LockActivity : Activity() {
         col.addView(TextView(this).apply {
             text = Prefs.shop(this@LockActivity).name.ifBlank { Wordmark.NAME }
             typeface = Fonts.display(this@LockActivity)
-            textSize = 30f
+            Type.size(this, Type.Role.SCREEN)
             gravity = Gravity.CENTER
             setTextColor(getColor(R.color.ink))
         })
@@ -119,7 +160,7 @@ class LockActivity : Activity() {
         input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = getString(R.string.hint_lock_pin)
-            textSize = 26f
+            Type.size(this, Type.Role.SCREEN)
             gravity = Gravity.CENTER
             letterSpacing = 0.3f
             imeOptions = EditorInfo.IME_ACTION_DONE
@@ -213,7 +254,7 @@ class LockActivity : Activity() {
                         overridePendingTransition(0, android.R.anim.fade_out)
                     }
                     is Manager.Check.Wrong -> {
-                        status.text = getString(R.string.pin_wrong_left, result.triesLeft)
+                        status.text = resources.getQuantityString(R.plurals.pin_wrong_left, result.triesLeft, result.triesLeft)
                         input.isEnabled = true
                         unlock.isEnabled = true
                         input.requestFocus()
@@ -232,6 +273,4 @@ class LockActivity : Activity() {
     override fun onBackPressed() {
         moveTaskToBack(true)
     }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }
