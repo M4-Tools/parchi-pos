@@ -78,13 +78,24 @@ class MenuActivity : ParchiActivity() {
         val items = Menu.all(this)
         noItems.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         itemList.removeAllViews()
+        showButtons(items, readOnly)
+        if (connected) addLockNote(readOnly)
+        items.forEach { itemList.addView(itemRow(items, it, readOnly), Ui.fullWidth(this)) }
+    }
+
+    /** The page's own buttons: which there are depends on who may edit, and what there is to edit. */
+    private fun showButtons(items: List<MenuItem>, readOnly: Boolean) {
         for (id in listOf(R.id.btnAdd, R.id.btnPaste, R.id.btnAddOn)) findViewById<View>(id).visibility = if (readOnly) View.GONE else View.VISIBLE
         findViewById<View>(R.id.btnPlatformPrices).visibility =
             if (readOnly || items.isEmpty() || Channels.available(this).none { it != Channels.OTHER }) View.GONE else View.VISIBLE
         // The built-in board would replace the whole account's menu: only for a device of its own.
         findViewById<View>(R.id.btnReset).visibility = if (connected) View.GONE else View.VISIBLE
         findViewById<Button>(R.id.btnReset).setText(if (!connected && MenuBackups.list(this).isNotEmpty()) R.string.btn_restore_menu else R.string.btn_reset_menu)
-        if (connected) itemList.addView(LinearLayout(this).apply {
+    }
+
+    /** On a connected device: whether the menu is locked, and who unlocked it. */
+    private fun addLockNote(readOnly: Boolean) {
+        itemList.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, dp(12))
             addView(TextView(this@MenuActivity).apply {
@@ -95,54 +106,57 @@ class MenuActivity : ParchiActivity() {
             if (readOnly && Manager.available(this@MenuActivity)) addView(Ui.button(this@MenuActivity, getString(R.string.btn_unlock_to_edit)) { Manager.unlock(this@MenuActivity) { render() } },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         })
-        items.forEach { item ->
-            // The buttons go under the name where the two don't fit side by side.
-            val row = FlowRow(this, 0).apply {
-                setPadding(0, dp(4), 0, dp(4))
-                setBackgroundResource(R.drawable.row_bg)
-                setOnClickListener { editItem(item) }
+    }
+
+    private fun itemRow(items: List<MenuItem>, item: MenuItem, readOnly: Boolean): View {
+        // The buttons go under the name where the two don't fit side by side.
+        val row = FlowRow(this, 0).apply {
+            setPadding(0, dp(4), 0, dp(4))
+            setBackgroundResource(R.drawable.row_bg)
+            setOnClickListener { editItem(item) }
+        }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END }
+        val label = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; minimumWidth = dp(150); setPadding(0, dp(4), dp(8), dp(4)) }
+        label.addView(TextView(this).apply {
+            text = item.name
+            Type.size(this, Type.Role.AMOUNT)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTextColor(getColor(R.color.ink))
+        })
+        label.addView(TextView(this).apply {
+            text = listOf(if (item.soldOut) getString(R.string.sold_out) else "", Menu.formatPrice(item), item.category).filter { it.isNotBlank() }.joinToString("  ·  ")
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            Type.size(this, Type.Role.META)
+            setTextColor(getColor(R.color.ink_soft))
+        })
+        row.addView(label, FlowRow.Params(grow = true))
+        if (connected) controls.addView(soldOutButton(item), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(4) })
+        controls.addView(editButton(item))
+        // Items move within their category, which is how the till lists them.
+        if (!readOnly) {
+            controls.addView(arrow("↑", enabled = Menu.canMove(items, item, -1)) { asManager { Menu.move(this, item.id, -1) }; render() })
+            controls.addView(arrow("↓", enabled = Menu.canMove(items, item, 1)) { asManager { Menu.move(this, item.id, 1) }; render() })
+        }
+        row.addView(controls)
+        return row
+    }
+
+    /** Sold out for this outlet: anyone, or a PIN, as the till rules say. */
+    private fun soldOutButton(item: MenuItem) = TextView(this).apply {
+        text = getString(R.string.btn_sold_out_toggle)
+        Type.size(this, Type.Role.LABEL)
+        gravity = Gravity.CENTER
+        setPadding(dp(10), 0, dp(10), 0)
+        setTextColor(getColor(if (item.soldOut) R.color.on_accent else R.color.ink_soft))
+        setBackgroundResource(if (item.soldOut) R.drawable.chip_selected else R.drawable.chip)
+        setOnClickListener {
+            Manager.approve(this@MenuActivity, Rules.SOLD_OUT) { approval ->
+                Menu.setSoldOut(this@MenuActivity, item.id, !item.soldOut, approval)
+                SyncEngine.kick(this@MenuActivity)
+                render()
             }
-            val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END }
-            val label = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; minimumWidth = dp(150); setPadding(0, dp(4), dp(8), dp(4)) }
-            label.addView(TextView(this).apply {
-                text = item.name
-                Type.size(this, Type.Role.AMOUNT)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(getColor(R.color.ink))
-            })
-            label.addView(TextView(this).apply {
-                text = listOf(if (item.soldOut) getString(R.string.sold_out) else "", Menu.formatPrice(item), item.category).filter { it.isNotBlank() }.joinToString("  ·  ")
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                Type.size(this, Type.Role.META)
-                setTextColor(getColor(R.color.ink_soft))
-            })
-            row.addView(label, FlowRow.Params(grow = true))
-            // Sold out for this outlet: anyone, or a PIN, as the till rules say.
-            if (connected) controls.addView(TextView(this).apply {
-                text = getString(R.string.btn_sold_out_toggle)
-                Type.size(this, Type.Role.LABEL)
-                gravity = Gravity.CENTER
-                setPadding(dp(10), 0, dp(10), 0)
-                setTextColor(getColor(if (item.soldOut) R.color.on_accent else R.color.ink_soft))
-                setBackgroundResource(if (item.soldOut) R.drawable.chip_selected else R.drawable.chip)
-                setOnClickListener {
-                    Manager.approve(this@MenuActivity, Rules.SOLD_OUT) { approval ->
-                        Menu.setSoldOut(this@MenuActivity, item.id, !item.soldOut, approval)
-                        SyncEngine.kick(this@MenuActivity)
-                        render()
-                    }
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(4) })
-            controls.addView(editButton(item))
-            // Items move within their category, which is how the till lists them.
-            if (!readOnly) {
-                controls.addView(arrow("↑", enabled = Menu.canMove(items, item, -1)) { asManager { Menu.move(this, item.id, -1) }; render() })
-                controls.addView(arrow("↓", enabled = Menu.canMove(items, item, 1)) { asManager { Menu.move(this, item.id, 1) }; render() })
-            }
-            row.addView(controls)
-            itemList.addView(row, Ui.fullWidth(this))
         }
     }
 

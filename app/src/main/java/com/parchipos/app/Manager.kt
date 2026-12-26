@@ -3,20 +3,11 @@ package com.parchipos.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.text.InputType
-import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
-import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
-import kotlin.concurrent.thread
 
 /**
  * Owners' and managers' PINs on a connected device, checked offline.
@@ -197,110 +188,12 @@ object Manager {
      * and their key. Says so when nobody here has a PIN.
      */
     fun askPin(a: Activity, title: String, message: String?, roles: Set<String>, then: (CloudSetup.Staff, String) -> Unit) {
-        if (CloudSetup.staff(a).none { it.role in roles }) {
-            AlertDialog.Builder(a)
-                .setTitle(title)
-                .setMessage(if (roles == OWNERS) R.string.pin_none_owner else R.string.pin_none)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
-            return
-        }
-        val ui = Handler(Looper.getMainLooper())
-        val pad = a.dp(20)
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        if (message != null) box.addView(TextView(a).apply {
-            text = message
-            Type.size(this, Type.Role.TITLE)
-            setTextColor(a.getColor(R.color.ink_soft))
-            setPadding(0, 0, 0, pad / 2)
-        })
-        val input = EditText(a).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            hint = a.getString(R.string.hint_pin)
-            Type.size(this, Type.Role.SCREEN)
-            gravity = Gravity.CENTER
-            letterSpacing = 0.3f
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
-        }
-        box.addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        val status = TextView(a).apply {
-            Type.size(this, Type.Role.META)
-            setTextColor(a.getColor(R.color.danger))
-            setPadding(0, pad / 3, 0, 0)
-        }
-        box.addView(status)
-
-        val dialog = AlertDialog.Builder(a)
+        if (CloudSetup.staff(a).any { it.role in roles }) PinPad(a, title, message, roles, then).show()
+        else AlertDialog.Builder(a)
             .setTitle(title)
-            .setView(box)
-            .setPositiveButton(R.string.btn_unlock, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        dialog.show()
-        val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-
-        // While locked out: say how long, and keep the button off until then.
-        val countdown = object : Runnable {
-            override fun run() {
-                if (!dialog.isShowing) return
-                val ms = lockedOutMs(a)
-                if (ms > 0) {
-                    status.text = a.getString(R.string.pin_locked_out, (ms + 999) / 1000)
-                    input.isEnabled = false
-                    ok.isEnabled = false
-                    ui.postDelayed(this, 1000)
-                } else if (!input.isEnabled) {
-                    status.text = ""
-                    input.isEnabled = true
-                    ok.isEnabled = true
-                    input.requestFocus()
-                }
-            }
-        }
-        countdown.run()
-
-        fun submit() {
-            val pin = input.text.toString()
-            if (!Pin.valid(pin)) { status.text = a.getString(R.string.pin_digits); return }
-            input.isEnabled = false
-            ok.isEnabled = false
-            status.setTextColor(a.getColor(R.color.ink_soft))
-            status.text = a.getString(R.string.pin_checking)
-            thread(name = "parchi-pin") {
-                val result = check(a, pin, roles)
-                ui.post {
-                    if (a.isFinishing || !dialog.isShowing) return@post
-                    status.setTextColor(a.getColor(R.color.danger))
-                    when (result) {
-                        is Check.Ok -> {
-                            dialog.dismiss()
-                            then(result.staff, result.key)
-                        }
-                        is Check.Wrong -> {
-                            input.setText("")
-                            input.isEnabled = true
-                            ok.isEnabled = true
-                            input.requestFocus()
-                            status.text = a.resources.getQuantityString(R.plurals.pin_wrong_left, result.triesLeft, result.triesLeft)
-                        }
-                        is Check.LockedOut -> {
-                            input.setText("")
-                            countdown.run()
-                        }
-                    }
-                }
-            }
-        }
-        ok.setOnClickListener { submit() }
-        input.setOnEditorActionListener { _, id, e ->
-            if (id == EditorInfo.IME_ACTION_DONE || e?.keyCode == KeyEvent.KEYCODE_ENTER) { submit(); true } else false
-        }
-        if (input.isEnabled) input.requestFocus()
+            .setMessage(if (roles == OWNERS) R.string.pin_none_owner else R.string.pin_none)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     /** "Changing a price", for "… needs an owner's or manager's PIN". */

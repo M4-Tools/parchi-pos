@@ -53,62 +53,79 @@ object Summary {
         return buildString {
             append("$shopName — ${SimpleDateFormat("EEE, d MMM yyyy", Locale.ENGLISH).format(Date(dayMillis))}\n")
             append("Total: ${rs(live.sumOf { it.total })} (${bills(live.size)})\n")
-            // A split bill's parts are in these two lines: its cash with the cash, its UPI with the UPI.
-            append("Cash: ${rs(live.sumOf { it.paidCash })}\n")
-            append("UPI: ${rs(live.sumOf { it.paidUpi })}\n")
-            val split = live.filter { it.payment == SPLIT }
-            if (split.isNotEmpty()) append("Split (in Cash and UPI above): ${bills(split.size)}, ${rs(split.sumOf { it.total })}\n")
-            // Freebies: ₹0 on the bills, what they would have cost here.
-            val free = live.flatMap { it.lines }.filter { it.foc != null }
-            if (free.isNotEmpty()) append("Freebies (FOC): ${free.sumOf { it.qty }}, worth ${rs(free.sumOf { (it.mrp ?: 0.0) * it.qty })}\n")
-            val types = byType(live)
-            if (types.isNotEmpty()) append(types.joinToString(" · ") { (t, n, amt) -> "${typeName(t)} ${rs(amt)} ($n)" } + "\n")
-            // Table bills printed and not paid yet: in the total, in no payment.
-            val unsettled = live.filter { it.unsettled }
-            if (unsettled.isNotEmpty()) append("Not settled yet: ${rs(unsettled.sumOf { it.total })} (${bills(unsettled.size)})\n")
-            val serviceCharge = live.sumOf { it.serviceCharge }
-            if (serviceCharge > 0) append("Service charge: ${rs(serviceCharge)}\n")
-            val credit = live.filter { it.onCredit }.sumOf { it.total }
-            if (credit > 0) append("On credit: ${rs(credit)}\n")
-            // Swiggy and Zomato orders: in the total, paid by the platform.
-            val online = live.filter { it.online }
-            if (online.isNotEmpty()) append("Online: " + online.groupBy { it.channel }.entries.joinToString(", ") { (ch, l) ->
-                (when (ch) { "SWIGGY" -> "Swiggy"; "ZOMATO" -> "Zomato"; else -> "Other online" }) + " " + rs(l.sumOf { it.due }) +
-                    // The packing they collected is owed too, though it is not food sales.
-                    l.sumOf { it.packing }.let { pk -> if (pk > 0) " (incl. ${rs(pk)} packing)" else "" }
-            } + "\n")
-            val discount = live.sumOf { it.discount }
-            if (discount > 0) append("Discounts: ${rs(discount)}\n")
-            if (collected.isNotEmpty()) {
-                append("Dues collected: Cash ${rs(collected.filter { it.mode == "CASH" }.sumOf { it.amount })}" +
-                    ", UPI ${rs(collected.filter { it.mode == "UPI" }.sumOf { it.amount })}\n")
-            }
-            // Expenses (plan §16): cash ones came out of the drawer.
-            val spent = Expenses.totals(expenses.filter { it.day == dayKey })
-            if (spent.count > 0) {
-                append("Expenses: ${rs(spent.all)}" + (if (spent.cash != spent.all) " (cash ${rs(spent.cash)})" else "") + "\n")
-            }
-            if (opening > 0) append("Opening cash: ${rs(opening)}\n")
-            if (suppliers > 0) append("Paid to suppliers in cash: ${rs(suppliers)}\n")
-            val cashIn = drawer ?: opening - suppliers + live.sumOf { it.paidCash } + collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
-            append("Cash in hand: ${rs(cashIn)}\n")
-            if (spent.count > 0) append("Sales after expenses: ${rs(live.sumOf { it.total } - spent.all)}\n")
+            addPayments(live)
+            addCash(live, collected, expenses.filter { it.day == dayKey }, opening, suppliers, drawer)
             if (live.isNotEmpty()) {
                 append("\nItems sold:\n")
                 itemTotals(live).forEach { (name, qty) -> append("$qty × $name\n") }
             }
-            // What was thrown away and why: quantities only, the BOM puts the rupees on it.
-            val wasted = wastage.filter { it.day == dayKey && !it.voided }.sortedBy { it.time }
-            if (wasted.isNotEmpty()) {
-                append("\nWastage:\n")
-                wasted.forEach { w -> append("${w.qtyText} ${w.name} — ${Wastage.reasonName(w.reason)}" + (if (w.note.isNotBlank()) " (${w.note})" else "") + "\n") }
-            }
-            // Listed apart and left out of every figure above, so the owner sees what was cancelled and why.
-            if (voided.isNotEmpty()) {
-                append("\nVoided (not counted): ${bills(voided.size)}, ${rs(voided.sumOf { it.total })}\n")
-                voided.sortedBy { it.time }.forEach { s ->
-                    append("#${s.label} ${rs(s.total)}" + (if (s.voidReason.isNotBlank()) " — ${s.voidReason}" else "") + "\n")
-                }
+            addWastage(wastage.filter { it.day == dayKey && !it.voided }.sortedBy { it.time })
+            addVoided(voided)
+        }
+    }
+
+    /** How the day's bills were paid, what kinds they were, and what came off them. */
+    private fun StringBuilder.addPayments(live: List<Sale>) {
+        // A split bill's parts are in these two lines: its cash with the cash, its UPI with the UPI.
+        append("Cash: ${rs(live.sumOf { it.paidCash })}\n")
+        append("UPI: ${rs(live.sumOf { it.paidUpi })}\n")
+        val split = live.filter { it.payment == SPLIT }
+        if (split.isNotEmpty()) append("Split (in Cash and UPI above): ${bills(split.size)}, ${rs(split.sumOf { it.total })}\n")
+        // Freebies: ₹0 on the bills, what they would have cost here.
+        val free = live.flatMap { it.lines }.filter { it.foc != null }
+        if (free.isNotEmpty()) append("Freebies (FOC): ${free.sumOf { it.qty }}, worth ${rs(free.sumOf { (it.mrp ?: 0.0) * it.qty })}\n")
+        val types = byType(live)
+        if (types.isNotEmpty()) append(types.joinToString(" · ") { (t, n, amt) -> "${typeName(t)} ${rs(amt)} ($n)" } + "\n")
+        // Table bills printed and not paid yet: in the total, in no payment.
+        val unsettled = live.filter { it.unsettled }
+        if (unsettled.isNotEmpty()) append("Not settled yet: ${rs(unsettled.sumOf { it.total })} (${bills(unsettled.size)})\n")
+        val serviceCharge = live.sumOf { it.serviceCharge }
+        if (serviceCharge > 0) append("Service charge: ${rs(serviceCharge)}\n")
+        val credit = live.filter { it.onCredit }.sumOf { it.total }
+        if (credit > 0) append("On credit: ${rs(credit)}\n")
+        // Swiggy and Zomato orders: in the total, paid by the platform.
+        val online = live.filter { it.online }
+        if (online.isNotEmpty()) append("Online: " + online.groupBy { it.channel }.entries.joinToString(", ") { (ch, l) ->
+            (when (ch) { "SWIGGY" -> "Swiggy"; "ZOMATO" -> "Zomato"; else -> "Other online" }) + " " + rs(l.sumOf { it.due }) +
+                // The packing they collected is owed too, though it is not food sales.
+                l.sumOf { it.packing }.let { pk -> if (pk > 0) " (incl. ${rs(pk)} packing)" else "" }
+        } + "\n")
+        val discount = live.sumOf { it.discount }
+        if (discount > 0) append("Discounts: ${rs(discount)}\n")
+    }
+
+    /** What moved in and out of the drawer, and what should be in it. */
+    private fun StringBuilder.addCash(live: List<Sale>, collected: List<Receipt>, expenses: List<Expenses.Expense>, opening: Double, suppliers: Double, drawer: Double?) {
+        if (collected.isNotEmpty()) {
+            append("Dues collected: Cash ${rs(collected.filter { it.mode == "CASH" }.sumOf { it.amount })}" +
+                ", UPI ${rs(collected.filter { it.mode == "UPI" }.sumOf { it.amount })}\n")
+        }
+        // Expenses (plan §16): cash ones came out of the drawer.
+        val spent = Expenses.totals(expenses)
+        if (spent.count > 0) {
+            append("Expenses: ${rs(spent.all)}" + (if (spent.cash != spent.all) " (cash ${rs(spent.cash)})" else "") + "\n")
+        }
+        if (opening > 0) append("Opening cash: ${rs(opening)}\n")
+        if (suppliers > 0) append("Paid to suppliers in cash: ${rs(suppliers)}\n")
+        val cashIn = drawer ?: opening - suppliers + live.sumOf { it.paidCash } + collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
+        append("Cash in hand: ${rs(cashIn)}\n")
+        if (spent.count > 0) append("Sales after expenses: ${rs(live.sumOf { it.total } - spent.all)}\n")
+    }
+
+    /** What was thrown away and why: quantities only, the BOM puts the rupees on it. */
+    private fun StringBuilder.addWastage(wasted: List<Wastage.Entry>) {
+        if (wasted.isNotEmpty()) {
+            append("\nWastage:\n")
+            wasted.forEach { w -> append("${w.qtyText} ${w.name} — ${Wastage.reasonName(w.reason)}" + (if (w.note.isNotBlank()) " (${w.note})" else "") + "\n") }
+        }
+    }
+
+    /** Listed apart and left out of every figure above, so the owner sees what was cancelled and why. */
+    private fun StringBuilder.addVoided(voided: List<Sale>) {
+        if (voided.isNotEmpty()) {
+            append("\nVoided (not counted): ${bills(voided.size)}, ${rs(voided.sumOf { it.total })}\n")
+            voided.sortedBy { it.time }.forEach { s ->
+                append("#${s.label} ${rs(s.total)}" + (if (s.voidReason.isNotBlank()) " — ${s.voidReason}" else "") + "\n")
             }
         }
     }

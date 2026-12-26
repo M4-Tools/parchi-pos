@@ -1,6 +1,13 @@
 package com.parchipos.app
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -12,9 +19,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 
 /** Till rules, manager PINs, approvals on bills, sold out and the app lock, on a connected device. */
 @RunWith(RobolectricTestRunner::class)
@@ -205,5 +215,51 @@ class ManagerTest {
         val j = a.toJson("bill_9")
         assertEquals(Pin.proof(key, "approval:priceEdit", "bill_9", 42), j.getString("proof"))
         assertNotNull(ApprovalNote.from(j).proof)
+    }
+
+    /** The PIN pad itself: a short PIN, wrong ones until it locks, and the right one after. */
+    @Test fun thePinPadAsksUntilItIsRight() {
+        connect()
+        staff("usr_m", "Ravi", "manager", "2580", managerSalt)
+        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
+        var who = ""
+        Manager.askPin(a, "PIN", "Why it asks", Manager.MANAGERS) { s, _ -> who = s.name }
+        val d = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
+        val views = ArrayList<View>()
+        fun walk(v: View) { views += v; (v as? ViewGroup)?.let { g -> (0 until g.childCount).forEach { walk(g.getChildAt(it)) } } }
+        walk(d.window!!.decorView)
+        val input = views.filterIsInstance<EditText>().single()
+        val ok = d.getButton(AlertDialog.BUTTON_POSITIVE)
+        fun shows(t: String) = views.filterIsInstance<TextView>().any { it.text.toString() == t }
+        fun submit(pin: String, until: () -> Boolean) {
+            input.setText(pin)
+            ok.performClick()
+            repeat(200) { shadowOf(Looper.getMainLooper()).idle(); if (until()) return; Thread.sleep(20) }
+            throw AssertionError("no answer to $pin")
+        }
+        assertTrue(shows("Why it asks"))
+        submit("12") { shows(a.getString(R.string.pin_digits)) }
+        for (left in Manager.MAX_TRIES - 1 downTo 1) {
+            submit("1111") { shows(a.resources.getQuantityString(R.plurals.pin_wrong_left, left, left)) }
+            assertTrue(ok.isEnabled)
+            assertEquals("", input.text.toString())
+        }
+        submit("1111") { Manager.lockedOutMs(c) > 0 && input.text.isEmpty() }
+        assertFalse(ok.isEnabled)
+        assertFalse(input.isEnabled)
+        assertTrue(d.isShowing)
+        assertEquals("", who)
+        d.dismiss()
+
+        Store.put(c, "pin.lockedUntil", (System.currentTimeMillis() - 1).toString())
+        Manager.askPin(a, "PIN", null, Manager.MANAGERS) { s, _ -> who = s.name }
+        val again = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
+        views.clear()
+        walk(again.window!!.decorView)
+        views.filterIsInstance<EditText>().single().setText("2580")
+        again.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        repeat(200) { shadowOf(Looper.getMainLooper()).idle(); if (who.isEmpty()) Thread.sleep(20) }
+        assertEquals("Ravi", who)
+        assertFalse(again.isShowing)
     }
 }

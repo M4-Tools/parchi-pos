@@ -78,111 +78,136 @@ object Escpos {
      * right-aligned with the GST split into CGST and SGST, and the grand total
      * large. Special instructions print as Remarks at the foot.
      */
-    fun bill(shop: Prefs.Shop, sale: Sale): ByteArray {
-        val w = cols(shop)
-        val b = start(shop)
-        val rule = "-".repeat(w)
+    fun bill(shop: Prefs.Shop, sale: Sale): ByteArray = BillSlip(shop, sale).bytes()
 
-        b.center()
-        if (shop.brand) b.image(Logo.escpos(shop.logoPath, dots(shop)))
-        // The brand under the logo too, as text: the logo may be a picture without it.
-        if (shop.name.isNotBlank() && !(shop.brand && shop.logoPath.isBlank())) {
-            b.bold(true).size(0x01).line(shop.name.take(w)).size(0).bold(false)
-        }
-        // The name the GSTIN is registered to, when it isn't the brand ("Punjabi Rasoi Foods" for "Scoops & Sips").
-        if (shop.legalName.isNotBlank() && !shop.legalName.equals(shop.name, ignoreCase = true)) wrap(shop.legalName, w).forEach { b.bold(true).line(it).bold(false) }
-        if (shop.address.isNotBlank()) wrap(shop.address, w).forEach { b.line(it) }
-        if (shop.phone.isNotBlank()) wrap("Phone: ${shop.phone}", w).forEach { b.line(it) }
-        if (shop.registered) {
-            b.line("GSTIN: ${shop.gstin}")
-            b.line("State: ${shop.state} (${shop.stateCode})")
+    private class BillSlip(private val shop: Prefs.Shop, private val sale: Sale) {
+        private val w = cols(shop)
+        private val b = start(shop)
+        private val rule = "-".repeat(w)
+
+        fun bytes(): ByteArray {
+            header()
+            order()
+            items()
+            totals()
+            foot()
+            return b.cut().bytes()
         }
 
-        b.left().line(rule)
-        // A registered shop's bill is a tax invoice (GST rule 46), for a counter sale a B2C one.
-        if (shop.registered) b.center().bold(true).line("TAX INVOICE").bold(false).left().line(rule)
-        b.line(if (sale.customerPhone.isNotBlank()) row2("Name: ${sale.customer}", "Ph: ${sale.customerPhone}", w) else "Name: ${sale.customer}")
-        b.line(rule)
-        // How the order goes: the table, the platform, or dine-in / takeaway at the counter.
-        val how = when {
-            sale.table != null -> "Dine In: ${sale.table}"
-            sale.channel != null -> channelName(sale.channel) + (sale.channelOrderId?.let { " #$it" } ?: "")
-            sale.type == OrderType.DINE_IN -> "Dine In"
-            sale.type == OrderType.TAKEAWAY -> "Takeaway"
-            else -> ""
-        }
-        b.bold(true).line(row2("Date: ${dateTime(sale.time)}", how, w)).bold(false)
-        b.line(row2("Cashier: ${sale.origin.ifBlank { "biller" }}", "Bill No.: ${sale.invoiceNo ?: sale.id}", w))
-        // The counter calls the order by its token.
-        if (sale.table == null) b.bold(true).line(row2("Token: ${sale.label}", sale.covers?.let { "$it guests" } ?: "", w)).bold(false)
-        else sale.covers?.let { b.line("Guests: $it") }
-        // Sold over the counter in the shop's own state: CGST + SGST, never IGST.
-        if (shop.registered) b.line("Place of Supply: ${shop.state} (${shop.stateCode})")
-        b.line(rule)
-
-        // Columns: item (the rest) | Qty. (4) | Price (7) | Amount (8)
-        val qtyW = 4
-        val rateW = 7
-        val amtW = 8
-        val nameW = w - qtyW - rateW - amtW - 3
-        b.line("Item".padEnd(nameW) + " " + "Qty.".padStart(qtyW) + " " + "Price".padStart(rateW) + " " + "Amount".padStart(amtW))
-        b.line(rule)
-        for (l in sale.lines) {
-            val names = wrap(l.name, nameW)
-            b.line(
-                names.first().padEnd(nameW) + " " +
-                    l.qty.toString().padStart(qtyW) + " " +
-                    Sales.money(if (l.foc != null) l.mrp ?: 0.0 else l.price).padStart(rateW) + " " +
-                    (if (l.foc != null) "FREE" else Sales.money(l.amount)).padStart(amtW)
-            )
-            names.drop(1).forEach { b.line("  $it") }
-            if (l.note.isNotBlank()) wrap("> ${l.note}", w - 2).forEach { b.line("  $it") }
-        }
-        b.line(rule)
-
-        // Totals, right-aligned under the amounts.
-        val valW = 10
-        fun right(label: String, value: String) = b.line(label.padStart(w - valW - 1).takeLast(w - valW - 1) + " " + value.padStart(valW))
-        right("Total Qty: ${sale.itemCount}   Sub Total", Sales.money(sale.subtotal))
-        if (sale.discount > 0) {
-            right("Discount" + if (sale.discountReason.isNotBlank()) " (${sale.discountReason.take(16)})" else "", "-" + Sales.money(sale.discount))
-        }
-        if (sale.serviceCharge > 0) right("Service charge ${plain(sale.serviceChargePct)}%", Sales.money(sale.serviceCharge))
-        // GST in the prices, split half and half as CGST and SGST, rate by rate. Only for a registered shop.
-        if (shop.registered) {
-            val g = gst(shop, sale)
-            right("Taxable Value", Sales.money(Protocol.rupees(g.taxable)))
-            g.byRate.forEach { (rate, tax) ->
-                val half = tax / 2
-                right("CGST @ ${pct(rate / 2)}%", Sales.money(Protocol.rupees(tax - half)))
-                right("SGST @ ${pct(rate / 2)}%", Sales.money(Protocol.rupees(half)))
+        private fun header() {
+            b.center()
+            if (shop.brand) b.image(Logo.escpos(shop.logoPath, dots(shop)))
+            // The brand under the logo too, as text: the logo may be a picture without it.
+            if (shop.name.isNotBlank() && !(shop.brand && shop.logoPath.isBlank())) {
+                b.bold(true).size(0x01).line(shop.name.take(w)).size(0).bold(false)
+            }
+            // The name the GSTIN is registered to, when it isn't the brand ("Punjabi Rasoi Foods" for "Scoops & Sips").
+            if (shop.legalName.isNotBlank() && !shop.legalName.equals(shop.name, ignoreCase = true)) wrap(shop.legalName, w).forEach { b.bold(true).line(it).bold(false) }
+            if (shop.address.isNotBlank()) wrap(shop.address, w).forEach { b.line(it) }
+            if (shop.phone.isNotBlank()) wrap("Phone: ${shop.phone}", w).forEach { b.line(it) }
+            if (shop.registered) {
+                b.line("GSTIN: ${shop.gstin}")
+                b.line("State: ${shop.state} (${shop.stateCode})")
             }
         }
-        b.line(rule)
-        b.bold(true).size(0x01).line(row2("Grand Total", "Rs." + Sales.money(sale.total), w)).size(0).bold(false)
-        b.line(rule)
-        val paid = when {
-            sale.unsettled -> "To pay: Rs." + Sales.money(sale.total)
-            sale.onCredit -> "On credit - to pay"
-            sale.online -> "Paid on " + channelName(sale.channel) + (sale.channelOrderId?.let { " #$it" } ?: "")
-            // "Paid: Cash Rs.100.00 + UPI Rs.79.00"
-            sale.payment == SPLIT -> "Paid: " + sale.splitText { "Rs." + Sales.money(it) }
-            else -> "Paid: ${sale.payment}"
-        }
-        wrap(paid, w).forEach { b.line(it) }
-        if (sale.remark.isNotBlank()) wrap("Remarks: ${sale.remark}", w).forEach { b.line(it) }
-        if (sale.voided) b.bold(true).line("*** VOID: ${sale.voidReason} ***").bold(false)
 
-        if (shop.registered) {
+        /** Whose it is, how it goes, and its numbers. */
+        private fun order() {
+            b.left().line(rule)
+            // A registered shop's bill is a tax invoice (GST rule 46), for a counter sale a B2C one.
+            if (shop.registered) b.center().bold(true).line("TAX INVOICE").bold(false).left().line(rule)
+            b.line(if (sale.customerPhone.isNotBlank()) row2("Name: ${sale.customer}", "Ph: ${sale.customerPhone}", w) else "Name: ${sale.customer}")
             b.line(rule)
-            b.line("Prices are inclusive of GST.")
-            if (shop.sac.isNotBlank()) b.line("SAC ${shop.sac}: Restaurant service")
+            // How the order goes: the table, the platform, or dine-in / takeaway at the counter.
+            val how = when {
+                sale.table != null -> "Dine In: ${sale.table}"
+                sale.channel != null -> channelName(sale.channel) + (sale.channelOrderId?.let { " #$it" } ?: "")
+                sale.type == OrderType.DINE_IN -> "Dine In"
+                sale.type == OrderType.TAKEAWAY -> "Takeaway"
+                else -> ""
+            }
+            b.bold(true).line(row2("Date: ${dateTime(sale.time)}", how, w)).bold(false)
+            b.line(row2("Cashier: ${sale.origin.ifBlank { "biller" }}", "Bill No.: ${sale.invoiceNo ?: sale.id}", w))
+            // The counter calls the order by its token.
+            if (sale.table == null) b.bold(true).line(row2("Token: ${sale.label}", sale.covers?.let { "$it guests" } ?: "", w)).bold(false)
+            else sale.covers?.let { b.line("Guests: $it") }
+            // Sold over the counter in the shop's own state: CGST + SGST, never IGST.
+            if (shop.registered) b.line("Place of Supply: ${shop.state} (${shop.stateCode})")
+            b.line(rule)
         }
 
-        b.center()
-        wrap(shop.footer.ifBlank { "Thanks For Visit" }, w).forEach { b.line(it) }
-        b.cut()
-        return b.bytes()
+        /** Columns: item (the rest) | Qty. (4) | Price (7) | Amount (8) */
+        private fun items() {
+            val qtyW = 4
+            val rateW = 7
+            val amtW = 8
+            val nameW = w - qtyW - rateW - amtW - 3
+            b.line("Item".padEnd(nameW) + " " + "Qty.".padStart(qtyW) + " " + "Price".padStart(rateW) + " " + "Amount".padStart(amtW))
+            b.line(rule)
+            for (l in sale.lines) {
+                val names = wrap(l.name, nameW)
+                b.line(
+                    names.first().padEnd(nameW) + " " +
+                        l.qty.toString().padStart(qtyW) + " " +
+                        Sales.money(if (l.foc != null) l.mrp ?: 0.0 else l.price).padStart(rateW) + " " +
+                        (if (l.foc != null) "FREE" else Sales.money(l.amount)).padStart(amtW)
+                )
+                names.drop(1).forEach { b.line("  $it") }
+                if (l.note.isNotBlank()) wrap("> ${l.note}", w - 2).forEach { b.line("  $it") }
+            }
+            b.line(rule)
+        }
+
+        /** Right-aligned under the amounts. */
+        private fun right(label: String, value: String) {
+            val valW = 10
+            b.line(label.padStart(w - valW - 1).takeLast(w - valW - 1) + " " + value.padStart(valW))
+        }
+
+        private fun totals() {
+            right("Total Qty: ${sale.itemCount}   Sub Total", Sales.money(sale.subtotal))
+            if (sale.discount > 0) {
+                right("Discount" + if (sale.discountReason.isNotBlank()) " (${sale.discountReason.take(16)})" else "", "-" + Sales.money(sale.discount))
+            }
+            if (sale.serviceCharge > 0) right("Service charge ${plain(sale.serviceChargePct)}%", Sales.money(sale.serviceCharge))
+            // GST in the prices, split half and half as CGST and SGST, rate by rate. Only for a registered shop.
+            if (shop.registered) {
+                val g = gst(shop, sale)
+                right("Taxable Value", Sales.money(Protocol.rupees(g.taxable)))
+                g.byRate.forEach { (rate, tax) ->
+                    val half = tax / 2
+                    right("CGST @ ${pct(rate / 2)}%", Sales.money(Protocol.rupees(tax - half)))
+                    right("SGST @ ${pct(rate / 2)}%", Sales.money(Protocol.rupees(half)))
+                }
+            }
+            b.line(rule)
+            b.bold(true).size(0x01).line(row2("Grand Total", "Rs." + Sales.money(sale.total), w)).size(0).bold(false)
+            b.line(rule)
+        }
+
+        /** How it was paid, remarks and thanks. */
+        private fun foot() {
+            val paid = when {
+                sale.unsettled -> "To pay: Rs." + Sales.money(sale.total)
+                sale.onCredit -> "On credit - to pay"
+                sale.online -> "Paid on " + channelName(sale.channel) + (sale.channelOrderId?.let { " #$it" } ?: "")
+                // "Paid: Cash Rs.100.00 + UPI Rs.79.00"
+                sale.payment == SPLIT -> "Paid: " + sale.splitText { "Rs." + Sales.money(it) }
+                else -> "Paid: ${sale.payment}"
+            }
+            wrap(paid, w).forEach { b.line(it) }
+            if (sale.remark.isNotBlank()) wrap("Remarks: ${sale.remark}", w).forEach { b.line(it) }
+            if (sale.voided) b.bold(true).line("*** VOID: ${sale.voidReason} ***").bold(false)
+
+            if (shop.registered) {
+                b.line(rule)
+                b.line("Prices are inclusive of GST.")
+                if (shop.sac.isNotBlank()) b.line("SAC ${shop.sac}: Restaurant service")
+            }
+
+            b.center()
+            wrap(shop.footer.ifBlank { "Thanks For Visit" }, w).forEach { b.line(it) }
+        }
     }
 
     /** A bill's GST: the value before tax, and the tax at each rate, paise. Prices include the tax. */
