@@ -82,6 +82,7 @@ class TablesTest {
         assertTrue(Tables.states(c).first { it.table.name == "T1" }.free)
 
         // One naan taken back: a round of its own, pointing at the line.
+        Thread.sleep(2) // Rounds go by time: in the same millisecond as the send, this one could sort before it.
         Tables.takeBack(c, o.id, r1, 1, 1, "burnt", null)
         val rounds = Tables.rounds(c, setOf(o.id))
         assertEquals(3, rounds.size)
