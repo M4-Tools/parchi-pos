@@ -3,9 +3,7 @@ package com.parchipos.app
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
 import android.text.InputType
-import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
@@ -38,11 +36,7 @@ class RecipesActivity : ParchiActivity() {
         root.addView(Ui.button(this, getString(R.string.btn_recipe_changes)) { allChanges() }, Ui.fullWidth(this, top = 6))
         search = EditText(this, null, 0, R.style.Field).apply {
             hint = getString(R.string.hint_search_menu)
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) = render()
-            })
+            onTyped { render() }
         }
         root.addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }

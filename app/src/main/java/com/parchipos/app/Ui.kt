@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -24,6 +26,13 @@ fun Context.text(t: CharSequence, role: Type.Role, colour: Int = R.color.ink, bo
     setTextColor(getColor(colour))
     if (bold) setTypeface(typeface, Typeface.BOLD)
 }
+
+/** Runs [change] with what the field holds each time it changes. */
+fun TextView.onTyped(change: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+    override fun afterTextChanged(s: Editable?) = change(s.toString())
+})
 
 /** The name above a field. [Ui.addField] adds both. */
 fun Context.label(t: String) = text(t, Type.Role.LABEL, R.color.ink_soft).apply { setPadding(0, dp(10), 0, 0) }

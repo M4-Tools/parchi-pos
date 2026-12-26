@@ -1,9 +1,7 @@
 package com.parchipos.app
 
 import android.app.AlertDialog
-import android.text.Editable
 import android.text.InputType
-import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -90,11 +88,7 @@ class SalesWastage(private val a: ParchiActivity, private val day: Calendar, pri
         private val typed get() = what.text.toString().trim()
 
         fun show() {
-            what.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) = paintUnits()
-            })
+            what.onTyped { paintUnits() }
             paintUnits()
             paintReasons()
             val box = LinearLayout(a).apply {

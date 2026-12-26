@@ -2,11 +2,9 @@ package com.parchipos.app
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.text.Editable
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.Gravity
@@ -85,11 +83,7 @@ class MenuEditor(
         layoutParams = LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(top) }
     }
 
-    private fun watch(v: EditText, onChange: () -> Unit) = v.addTextChangedListener(object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-        override fun afterTextChanged(s: Editable?) = onChange()
-    })
+    private fun watch(v: EditText, onChange: () -> Unit) = v.onTyped { onChange() }
 
     /** "Half" over "₹60", the price smaller and fainter: a grid row's label. */
     private fun twoLine(top: String, bottom: String): CharSequence = SpannableStringBuilder(top).apply {

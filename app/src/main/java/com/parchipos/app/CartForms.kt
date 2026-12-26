@@ -1,10 +1,8 @@
 package com.parchipos.app
 
 import android.app.AlertDialog
-import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -344,11 +342,7 @@ class CartForms(private val a: ParchiActivity, private val cart: Cart, private v
             if (cart.discountPct == null && cart.discountFlat > 0) kind.check(R.id.discRupees)
             (cart.discountPct ?: cart.discountFlat.takeIf { it > 0 })?.let { value.setText(Sales.money(it).removeSuffix(".00")) }
             reason.setText(cart.discountReason)
-            value.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) = refresh()
-            })
+            value.onTyped { refresh() }
             kind.setOnCheckedChangeListener { _, _ -> refresh() }
             refresh()
 

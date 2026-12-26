@@ -285,14 +285,10 @@ class OrderActivity : ParchiActivity() {
         // The guest's name and mobile number, for the bill and the customer list. Both optional.
         val guestName = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
         val guestPhone = EditText(this).apply { inputType = InputType.TYPE_CLASS_PHONE }
-        guestPhone.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                if (guestName.text.isNotBlank() || Contacts.normalize(s?.toString() ?: "").length != 10) return
-                Contacts.find(this@OrderActivity, s.toString())?.name?.takeIf { it.isNotBlank() }?.let { guestName.setText(it) }
-            }
-        })
+        guestPhone.onTyped { phone ->
+            if (guestName.text.isNotBlank() || Contacts.normalize(phone).length != 10) return@onTyped
+            Contacts.find(this, phone)?.name?.takeIf { it.isNotBlank() }?.let { guestName.setText(it) }
+        }
         Ui.addField(box, getString(R.string.hint_customer_phone), guestPhone)
         Ui.addField(box, getString(R.string.hint_customer), guestName)
         AlertDialog.Builder(this)
