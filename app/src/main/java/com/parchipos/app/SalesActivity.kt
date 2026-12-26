@@ -8,11 +8,9 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -41,7 +39,10 @@ class SalesActivity : ParchiActivity() {
 
     private val day: Calendar = Calendar.getInstance()
     private var sales: List<Sale> = emptyList()
-    /** Held across the document picker, which is a round trip through another app. */
+
+    private val tillCard = SalesTill(this) { load() }
+    private val expenseCard = SalesExpenses(this, day) { load(kick = false) }
+    private val wastageCard = SalesWastage(this, day) { load(kick = false) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,8 +56,8 @@ class SalesActivity : ParchiActivity() {
         payTiles = findViewById(R.id.payTiles)
         expenseList = findViewById(R.id.expenseList)
         expensesTotal = findViewById(R.id.expensesTotal)
-        findViewById<Button>(R.id.btnAddExpense).setOnClickListener { addExpense() }
-        findViewById<Button>(R.id.btnAddWastage).setOnClickListener { addWastage() }
+        findViewById<Button>(R.id.btnAddExpense).setOnClickListener { expenseCard.add() }
+        findViewById<Button>(R.id.btnAddWastage).setOnClickListener { wastageCard.add() }
         findViewById<Button>(R.id.btnStock).setOnClickListener { startActivity(android.content.Intent(this, StockActivity::class.java).putExtra(StockActivity.EXTRA_DAY,
             SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time))) }
         findViewById<Button>(R.id.btnCustomers).setOnClickListener { startActivity(android.content.Intent(this, CustomersActivity::class.java)) }
@@ -159,9 +160,9 @@ class SalesActivity : ParchiActivity() {
         val spent = Expenses.totals(expenses)
         // The same figure as the till's own card, below.
         val cashInHand = Till.drawer(this, dayKey)
-        renderExpenses(expenses, spent)
-        renderWastage(Wastage.forDay(this, dayKey))
-        renderTill(dayKey, hideTotals)
+        expenseCard.render(expenseList, expensesTotal, expenses, spent)
+        wastageCard.render(findViewById(R.id.wastageList), findViewById(R.id.wastageCount), Wastage.forDay(this, dayKey))
+        tillCard.render(findViewById(R.id.tillCard), dayKey, hideTotals)
         renderPayTiles(listOf(
             getString(R.string.pay_cash) to cash, getString(R.string.pay_upi) to upi,
         ) + (if (credit > 0) listOf(getString(R.string.pay_credit) to credit) else emptyList())
@@ -501,479 +502,9 @@ class SalesActivity : ParchiActivity() {
         startActivity(Intent.createChooser(send, getString(R.string.btn_share_summary)))
     }
 
-    private fun isToday(): Boolean {
-        val now = Calendar.getInstance()
-        return now.get(Calendar.YEAR) == day.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
-    }
+    private fun isToday() = SalesRecords.isToday(day)
 
     private fun fileDay() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(day.time)
-
-    // ── Till ──────────────────────────────────────────────────────────
-
-    /**
-     * The outlet's till for the day ([Till]): open it with the cash in the drawer, close
-     * it with the cash counted; expected and the difference show once it is closed.
-     */
-    /** [hidden]: whether it is open, and opening and closing it; the day's cash stays with the manager. */
-    private fun renderTill(dayKey: String, hidden: Boolean) {
-        val card = findViewById<LinearLayout>(R.id.tillCard)
-        card.removeAllViews()
-        val s = Till.get(this, dayKey)
-        val k = Till.cash(this, dayKey)
-        val rs = { n: Double -> MainActivity.rs(Math.round(n * 100) / 100.0) }
-        val hm = SimpleDateFormat("HH:mm", Locale.US)
-        card.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(this@SalesActivity, null, 0, R.style.SectionLabel).apply { text = getString(R.string.section_cash_till) },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(text(when { s == null -> getString(R.string.till_not_open); s.closed -> getString(R.string.till_closed_at, hm.format(Date(s.closedAt!!)))
-                else -> getString(R.string.till_open_since, hm.format(Date(s.openedAt))) },
-                Type.Role.META).apply { setTextColor(getColor(if (s == null) R.color.warn else if (s.closed) R.color.ok else R.color.accent)) })
-        })
-        if (s != null && !hidden) {
-            val expected = Till.drawer(this, dayKey)
-            val rows = listOf(
-                getString(R.string.till_opening) to rs(s.opening),
-                getString(R.string.till_cash_sales) to "+" + rs(k.sales),
-                getString(R.string.till_dues) to "+" + rs(k.collected),
-                getString(R.string.till_expenses) to "−" + rs(k.expenses),
-                getString(R.string.till_suppliers) to "−" + rs(k.suppliers),
-                getString(R.string.till_expected) to rs(expected),
-            )
-            for ((l, v) in rows) card.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, dp(3))
-                addView(text(l, Type.Role.BODY).apply { setTextColor(getColor(R.color.ink_soft)) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(text(v, Type.Role.BODY).apply { setTextColor(getColor(R.color.ink)) })
-            })
-            if (s.closed) {
-                val diff = s.difference ?: 0.0
-                card.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL; setPadding(dp(8), dp(8), dp(8), dp(8))
-                    if (Math.abs(diff) >= 0.5) setBackgroundResource(if (diff < 0) R.drawable.tile_danger else R.drawable.tile_settle)
-                    addView(text(getString(R.string.till_counted, rs(s.counted ?: 0.0)),
-                        Type.Role.TITLE).apply { setTextColor(getColor(R.color.ink)); setTypeface(typeface, android.graphics.Typeface.BOLD) },
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(text(when { Math.abs(diff) < 0.5 -> getString(R.string.till_matches); diff < 0 -> getString(R.string.till_short, rs(-diff))
-                        else -> getString(R.string.till_over, rs(diff)) }, Type.Role.TITLE).apply {
-                        setTextColor(getColor(when { Math.abs(diff) < 0.5 -> R.color.ok; diff < 0 -> R.color.danger; else -> R.color.warn })); setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    })
-                })
-                card.addView(text(listOfNotNull(s.openedBy.ifBlank { null }?.let { getString(R.string.till_opened_by, it) },
-                    s.closedBy.ifBlank { null }?.let { getString(R.string.till_closed_by, it) },
-                    s.note.ifBlank { null }).joinToString("  ·  "), Type.Role.LABEL).apply { setTextColor(getColor(R.color.ink_faint)) })
-            }
-        }
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
-        fun act(label: String, go: () -> Unit) = actions.addView(Button(this).apply {
-            text = label; isAllCaps = false; Type.size(this, Type.Role.AMOUNT); setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { go() }
-        },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (actions.childCount > 0) marginStart = dp(8) })
-        when {
-            s == null -> act(getString(R.string.btn_open_till)) { openTill(dayKey) }
-            !s.closed -> act(getString(R.string.btn_close_till)) { closeTill(dayKey) }
-            // Reopening a counted till changes the day's cash figures: an owner's or manager's PIN where the outlet has them.
-            else -> act(getString(R.string.btn_reopen_till)) {
-                if (Manager.available(this)) Manager.unlock(this, Manager.MANAGERS) { Till.reopen(this, dayKey); load() }
-                else { Till.reopen(this, dayKey); load() }
-            }
-        }
-        card.addView(actions)
-    }
-
-    private fun tillWho(go: (String) -> Unit) {
-        val me = Cloud.me(this)
-        if (Manager.available(this)) Manager.current(this)?.let { go(it.staff.name); return }
-        go(me?.name ?: getString(R.string.this_phone))
-    }
-
-    private fun openTill(dayKey: String) {
-        val amount = EditText(this).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            Till.suggestedOpening(this@SalesActivity, dayKey)?.let { setText(Sales.money(it).removeSuffix(".00")); selectAll() }
-        }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
-            addView(text(getString(R.string.till_open_help), Type.Role.META).apply { setTextColor(getColor(R.color.ink_soft)) }); addView(amount) }
-        AlertDialog.Builder(this).setTitle(R.string.btn_open_till).setView(box)
-            .setPositiveButton(R.string.btn_open_till) { _, _ ->
-                val a = amount.text.toString().trim().ifEmpty { "0" }.toDoubleOrNull() ?: return@setPositiveButton
-                tillWho { who -> Till.open(this, dayKey, a, who); load() }
-            }.setNegativeButton(android.R.string.cancel, null).show()
-    }
-
-    /** The count first, then the figures: the person counting doesn't see what is expected beforehand. */
-    private fun closeTill(dayKey: String) {
-        val amount = EditText(this).apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
-        val note = EditText(this).apply { hint = getString(R.string.hint_note_optional) }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
-            addView(text(getString(R.string.till_close_help), Type.Role.META).apply { setTextColor(getColor(R.color.ink_soft)) }); addView(amount); addView(note) }
-        val d = AlertDialog.Builder(this).setTitle(R.string.btn_close_till).setView(box)
-            .setPositiveButton(R.string.btn_close_till, null).setNegativeButton(android.R.string.cancel, null).create()
-        d.show()
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val a = amount.text.toString().trim().toDoubleOrNull()
-            if (a == null || a < 0) { amount.error = getString(R.string.till_close_help); return@setOnClickListener }
-            d.dismiss()
-            tillWho { who ->
-                val s = Till.close(this, dayKey, a, who, note.text.toString())
-                val diff = s.difference ?: 0.0
-                toast(when { Manager.totalsHidden(this) -> getString(R.string.till_closed_hidden); Math.abs(diff) < 0.5 -> getString(R.string.till_closed_ok)
-                    diff < 0 -> getString(R.string.till_closed_short, MainActivity.rs(-diff)); else -> getString(R.string.till_closed_over, MainActivity.rs(diff)) })
-                load()
-            }
-        }
-    }
-
-    // ── Expenses ──────────────────────────────────────────────────────
-
-    private fun renderExpenses(list: List<Expenses.Expense>, spent: Expenses.Totals) {
-        expenseList.removeAllViews()
-        expensesTotal.text = if (spent.count > 0) MainActivity.rs(spent.all) else ""
-        if (list.isEmpty()) {
-            expenseList.addView(Type.text(this, getString(R.string.expense_none), Type.Role.BODY, R.color.ink_faint, lines = 3))
-            return
-        }
-        for (e in list) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(56)
-                setPadding(0, dp(9), 0, dp(9))
-                setBackgroundResource(R.drawable.row_bg)
-                setOnClickListener { expenseActions(e) }
-            }
-            val label = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            label.addView(Type.text(this, e.category, Type.Role.TITLE, bold = true))
-            label.addView(Type.text(this, listOf(SimpleDateFormat("HH:mm", Locale.US).format(Date(e.time)), e.note, e.origin.takeIf { !Expenses.mine(this, e) } ?: "",
-                if (e.voided) getString(R.string.expense_voided_because, e.voidReason) else "").filter { it.isNotBlank() }.joinToString(" · "), Type.Role.META, R.color.ink_faint))
-            row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(expensePill(e.paidFrom), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8); marginEnd = dp(10) })
-            row.addView(Type.text(this, "−" + MainActivity.rs(e.amount), Type.Role.AMOUNT, bold = true, figures = true))
-            if (e.voided) for (i in 0 until row.childCount) (row.getChildAt(i) as? TextView)?.apply {
-                paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG; setTextColor(getColor(R.color.ink_faint)); background = null
-            }
-            expenseList.addView(row)
-        }
-    }
-
-    private fun expensePill(from: String): TextView {
-        val (label, fg, bg) = when (from) {
-            Expenses.UPI -> Triple(getString(R.string.expense_upi), R.color.accent, R.color.accent_soft)
-            Expenses.OWNER -> Triple(getString(R.string.expense_owner), R.color.warn, R.color.warn_soft)
-            else -> Triple(getString(R.string.expense_cash), R.color.ink_soft, R.color.bg_2)
-        }
-        return TextView(this).apply {
-            text = label
-            Type.style(this, Type.Role.PILL, bold = true)
-            setTextColor(getColor(fg))
-            setPadding(dp(7), dp(2), dp(7), dp(2))
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(3).toFloat(); setColor(getColor(bg)) }
-        }
-    }
-
-    /** Amount, where the money came from, what it was for: a PIN first if the till rules say so (and for another day). */
-    private fun addExpense() {
-        val dayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
-        var paidFrom = Expenses.CASH
-        val pad = dp(24)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(8), pad, 0) }
-        val amount = EditText(this).apply {
-            hint = getString(R.string.expense_amount)
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            Type.size(this, Type.Role.HEADING)
-            typeface = Fonts.display(this@SalesActivity)
-        }
-        box.addView(amount)
-        // The usual amounts, one tap each.
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(50, 100, 200, 500).forEachIndexed { i, v ->
-            quick.addView(TextView(this).apply {
-                text = "₹$v"; Type.size(this, Type.Role.TITLE); gravity = Gravity.CENTER
-                setTextColor(getColor(R.color.ink))
-                setBackgroundResource(R.drawable.chip)
-                setOnClickListener { amount.setText(v.toString()); amount.setSelection(amount.text.length) }
-            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { if (i > 0) marginStart = dp(6) })
-        }
-        box.addView(quick)
-        box.addView(TextView(this, null, 0, R.style.GridHeading).apply { text = getString(R.string.expense_paid_from) })
-        val fromHint = text(getString(R.string.expense_hint_cash), Type.Role.META, colour = R.color.ink_faint)
-        val froms = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val buttons = listOf(Expenses.CASH to R.string.expense_cash, Expenses.UPI to R.string.expense_upi, Expenses.OWNER to R.string.expense_owner).map { (code, label) ->
-            Button(this).apply { text = getString(label); isAllCaps = false; tag = code }
-        }
-        fun paint() = buttons.forEach { b ->
-            val on = b.tag == paidFrom
-            b.setBackgroundResource(if (on) R.drawable.btn_primary else R.drawable.btn_secondary)
-            b.setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
-            fromHint.text = getString(when (paidFrom) { Expenses.UPI -> R.string.expense_hint_upi; Expenses.OWNER -> R.string.expense_hint_owner; else -> R.string.expense_hint_cash })
-        }
-        buttons.forEachIndexed { i, b ->
-            b.setOnClickListener { paidFrom = b.tag as String; paint() }
-            froms.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (i > 0) marginStart = dp(8) })
-        }
-        paint()
-        box.addView(froms)
-        box.addView(fromHint)
-        box.addView(TextView(this, null, 0, R.style.GridHeading).apply { text = getString(R.string.expense_category) })
-        val categories = Expenses.categories(this)
-        val category = AutoCompleteTextView(this).apply {
-            hint = getString(R.string.expense_category_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            setSingleLine(true)
-            threshold = 1
-            setAdapter(android.widget.ArrayAdapter(this@SalesActivity, android.R.layout.simple_dropdown_item_1line, categories))
-        }
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        categories.take(8).forEach { c ->
-            chips.addView(TextView(this).apply {
-                text = c; Type.size(this, Type.Role.META); gravity = Gravity.CENTER
-                setPadding(dp(10), 0, dp(10), 0)
-                setTextColor(getColor(R.color.ink))
-                setBackgroundResource(R.drawable.chip)
-                setOnClickListener { category.setText(c); category.setSelection(c.length) }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = dp(6) })
-        }
-        box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
-        box.addView(category)
-        val note = EditText(this).apply { hint = getString(R.string.expense_note_hint); setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
-        box.addView(note)
-        val d = AlertDialog.Builder(this)
-            .setTitle(R.string.expense_title)
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton(R.string.btn_record_expense, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        d.setOnShowListener {
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val rupees = amount.text.toString().trim().replace(",", "").toDoubleOrNull()?.let { Math.round(it * 100) / 100.0 }
-                val what = category.text.toString().trim()
-                when {
-                    rupees == null || rupees <= 0 -> amount.error = getString(R.string.expense_needs_amount)
-                    what.isEmpty() -> category.error = getString(R.string.expense_needs_category)
-                    else -> {
-                        d.dismiss()
-                        val record = {
-                            Expenses.add(this, dayKey, rupees, what, paidFrom, note.text.toString())
-                            Sync.kick(this)
-                            toast(getString(R.string.expense_recorded, MainActivity.rs(rupees), what))
-                            load(kick = false)
-                        }
-                        Manager.approve(this, Rules.EXPENSES) { _ -> if (isToday()) record() else Manager.approve(this, Rules.BACK_DATE) { _ -> record() } }
-                    }
-                }
-            }
-        }
-        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        d.show()
-        amount.requestFocus()
-    }
-
-    private fun expenseActions(e: Expenses.Expense) {
-        val detail = listOf(MainActivity.rs(e.amount) + "  ·  " + getString(when (e.paidFrom) { Expenses.UPI -> R.string.expense_upi
-            Expenses.OWNER -> R.string.expense_owner; else -> R.string.expense_cash }),
-            e.note, e.origin, if (e.voided) getString(R.string.expense_voided_because, e.voidReason) else getString(R.string.expense_never_edited)).filter { it.isNotBlank() }.joinToString("\n")
-        val b = AlertDialog.Builder(this).setTitle(e.category).setMessage(detail).setNegativeButton(R.string.btn_close, null)
-        if (!e.voided) b.setPositiveButton(R.string.btn_void_expense) { _, _ ->
-            Manager.approve(this, Rules.VOID_EXPENSE) { _ ->
-                Dialogs.askReason(this, getString(R.string.expense_void_prompt), getString(R.string.btn_void_expense)) { why ->
-                    Expenses.void(this, e.id, why)
-                    Sync.kick(this)
-                    toast(getString(R.string.expense_voided))
-                    load(kick = false)
-                }
-            }
-        }
-        b.show()
-    }
-
-    // ── Wastage ───────────────────────────────────────────────────────
-
-    private fun reasonLabel(r: String): String = getString(when (r) {
-        Wastage.EXPIRED -> R.string.waste_expired
-        Wastage.COOKING -> R.string.waste_cooking
-        Wastage.DAMAGED -> R.string.waste_damaged
-        Wastage.RETURNED -> R.string.waste_returned
-        else -> R.string.waste_other
-    })
-
-    private fun renderWastage(list: List<Wastage.Entry>) {
-        val box = findViewById<LinearLayout>(R.id.wastageList)
-        box.removeAllViews()
-        val live = list.filterNot { it.voided }
-        findViewById<TextView>(R.id.wastageCount).text = if (live.isNotEmpty()) resources.getQuantityString(R.plurals.n_entries, live.size, live.size) else ""
-        if (list.isEmpty()) {
-            box.addView(Type.text(this, getString(R.string.wastage_none), Type.Role.BODY, R.color.ink_faint, lines = 3))
-            return
-        }
-        list.forEach { e ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(56)
-                setPadding(0, dp(9), 0, dp(9))
-                setBackgroundResource(R.drawable.row_bg)
-                setOnClickListener { wastageActions(e) }
-            }
-            val label = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            label.addView(Type.text(this, e.name, Type.Role.TITLE, bold = true))
-            label.addView(Type.text(this, listOf(SimpleDateFormat("HH:mm", Locale.US).format(Date(e.time)), reasonLabel(e.reason), e.note,
-                e.origin.takeIf { !Wastage.mine(this, e) } ?: "",
-                if (e.voided) getString(R.string.voided_because, e.voidReason) else "").filter { it.isNotBlank() }.joinToString(" · "), Type.Role.META, R.color.ink_faint))
-            row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(Type.text(this, e.qtyText, Type.Role.AMOUNT, bold = true, figures = true),
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(12) })
-            if (e.voided) for (i in 0 until row.childCount) (row.getChildAt(i) as? TextView)?.apply {
-                paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG; setTextColor(getColor(R.color.ink_faint)); background = null
-            }
-            box.addView(row)
-        }
-    }
-
-    private fun wastageActions(e: Wastage.Entry) {
-        val detail = listOf(e.qtyText + "  ·  " + reasonLabel(e.reason),
-            if (e.material) getString(R.string.wastage_is_material) else e.variant ?: "",
-            e.note, e.origin, if (e.voided) getString(R.string.voided_because, e.voidReason) else getString(R.string.expense_never_edited))
-            .filter { it.isNotBlank() }.joinToString("\n")
-        val b = AlertDialog.Builder(this).setTitle(e.name).setMessage(detail).setNegativeButton(R.string.btn_close, null)
-        if (!e.voided) b.setPositiveButton(R.string.btn_void_wastage) { _, _ ->
-            Manager.approve(this, Rules.VOID_EXPENSE) { _ ->
-                Dialogs.askReason(this, getString(R.string.wastage_void_prompt), getString(R.string.btn_void_wastage)) { why ->
-                    Wastage.void(this, e.id, why)
-                    Sync.kick(this)
-                    toast(getString(R.string.wastage_voided))
-                    load(kick = false)
-                }
-            }
-        }
-        b.show()
-    }
-
-    /**
-     * What was thrown away: a dish from the menu (picked by name) or a raw
-     * material (typed), how much, and why. No rupees: the BOM costs it.
-     */
-    private fun addWastage() {
-        val dayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
-        // Every dish and size on the menu, by the name shown, so a pick carries its menu id.
-        data class Pick(val itemId: String, val variant: String?)
-        val picks = LinkedHashMap<String, Pick>()
-        Menu.all(this).forEach { m ->
-            if (m.variants.isEmpty()) picks[m.name] = Pick(m.id, null)
-            else m.variants.forEach { v -> picks["${m.name} (${v.label})"] = Pick(m.id, v.label) }
-        }
-        val materials = Wastage.materials(this)
-        var reason = Wastage.EXPIRED
-        var unit = "pcs"
-        val pad = dp(24)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, dp(8), pad, 0) }
-
-        box.addView(TextView(this, null, 0, R.style.GridHeading).apply { text = getString(R.string.wastage_what) })
-        val what = AutoCompleteTextView(this).apply {
-            hint = getString(R.string.wastage_what_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            setSingleLine(true)
-            threshold = 1
-            setAdapter(android.widget.ArrayAdapter(this@SalesActivity, android.R.layout.simple_dropdown_item_1line, picks.keys.toList() + materials))
-        }
-        box.addView(what)
-        val kindHint = text("", Type.Role.META, colour = R.color.ink_faint)
-        box.addView(kindHint)
-
-        box.addView(TextView(this, null, 0, R.style.GridHeading).apply { text = getString(R.string.wastage_qty) })
-        val qty = EditText(this).apply {
-            setText("1")
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            Type.size(this, Type.Role.HEADING)
-        }
-        box.addView(qty)
-        val units = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        box.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(units) })
-
-        fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(this).apply {
-            text = (if (on) "✓ " else "") + label; Type.size(this, Type.Role.BODY); gravity = Gravity.CENTER
-            // Two lines with large text ("Expired / spoiled"): the chip grows rather than cutting one off.
-            maxLines = 2
-            minHeight = dp(40)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
-            setBackgroundResource(if (on) R.drawable.chip_selected else R.drawable.chip)
-            setOnClickListener { click() }
-        }
-        fun isMenuPick() = picks.containsKey(what.text.toString().trim())
-        fun paintUnits() {
-            val list = if (isMenuPick()) Wastage.ITEM_UNITS else Wastage.MATERIAL_UNITS
-            if (unit !in list) unit = list.first()
-            units.removeAllViews()
-            list.forEach { u ->
-                units.addView(chip(u, u == unit) { unit = u; paintUnits() },
-                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(6) })
-            }
-            val typed = what.text.toString().trim()
-            kindHint.text = when {
-                typed.isEmpty() -> ""
-                isMenuPick() -> getString(R.string.wastage_menu_item)
-                else -> getString(R.string.wastage_material)
-            }
-        }
-        what.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) = paintUnits()
-        })
-        paintUnits()
-
-        box.addView(TextView(this, null, 0, R.style.GridHeading).apply { text = getString(R.string.wastage_reason) })
-        val reasons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun paintReasons() {
-            reasons.removeAllViews()
-            Wastage.REASONS.chunked(2).forEach { pair ->
-                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                pair.forEachIndexed { i, code ->
-                    // MATCH_PARENT: the pair as tall as the taller (see MainActivity.addTileRows for the Space).
-                    r.addView(chip(reasonLabel(code), code == reason) { reason = code; paintReasons() },
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { if (i > 0) marginStart = dp(6) })
-                }
-                if (pair.size == 1) r.addView(android.widget.Space(this), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(6) })
-                reasons.addView(r, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-            }
-        }
-        paintReasons()
-        box.addView(reasons)
-        val note = EditText(this).apply { hint = getString(R.string.expense_note_hint); setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
-        box.addView(note)
-
-        val d = AlertDialog.Builder(this)
-            .setTitle(R.string.wastage_title)
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton(R.string.btn_record_wastage, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        d.setOnShowListener {
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val name = what.text.toString().trim()
-                val q = qty.text.toString().trim().replace(",", "").toDoubleOrNull()
-                when {
-                    name.isEmpty() -> what.error = getString(R.string.wastage_needs_what)
-                    q == null || q <= 0 -> qty.error = getString(R.string.wastage_needs_qty)
-                    else -> {
-                        d.dismiss()
-                        val pick = picks[name]
-                        val record = {
-                            Wastage.add(this, dayKey, name, pick?.itemId, pick?.variant, material = pick == null, qty = q, unit = unit, reason = reason, note = note.text.toString())
-                            Sync.kick(this)
-                            toast(getString(R.string.wastage_recorded, name))
-                            load(kick = false)
-                        }
-                        // The same gate as expenses: both come off the day's profit.
-                        Manager.approve(this, Rules.EXPENSES) { _ -> if (isToday()) record() else Manager.approve(this, Rules.BACK_DATE) { _ -> record() } }
-                    }
-                }
-            }
-        }
-        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        d.show()
-        what.requestFocus()
-    }
 
     /**
      * One tile per way the money came in: the way in small capitals, the
@@ -1032,13 +563,7 @@ class SalesActivity : ParchiActivity() {
     /** How a bill was paid, as a small coloured label: Cash, UPI, Credit, or Not settled. */
     private fun payPill(s: Sale): TextView {
         val (label, fg, bg) = payStyle(s)
-        return TextView(this).apply {
-            text = label
-            Type.style(this, Type.Role.PILL, bold = true)
-            setTextColor(getColor(fg))
-            setPadding(dp(7), dp(2), dp(7), dp(2))
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(3).toFloat(); setColor(getColor(bg)) }
-        }
+        return Ui.pill(this, label, fg, bg)
     }
 
     /** The pill's word, its ink and its tint. */

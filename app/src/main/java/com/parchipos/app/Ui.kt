@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -91,6 +92,15 @@ object Ui {
     fun choose(b: Button, on: Boolean) {
         b.setBackgroundResource(if (on) R.drawable.btn_primary else R.drawable.btn_secondary)
         b.setTextColor(b.context.getColor(if (on) R.color.on_accent else R.color.ink))
+    }
+
+    /** A word on its own tint: how a bill was paid, where an expense's money came from. */
+    fun pill(c: Context, label: String, ink: Int, tint: Int) = TextView(c).apply {
+        text = label
+        Type.style(this, Type.Role.PILL, bold = true)
+        setTextColor(c.getColor(ink))
+        setPadding(c.dp(7), c.dp(2), c.dp(7), c.dp(2))
+        background = GradientDrawable().apply { cornerRadius = c.dp(3).toFloat(); setColor(c.getColor(tint)) }
     }
 
     /** Buttons sharing a row equally, all as tall as the tallest. */
