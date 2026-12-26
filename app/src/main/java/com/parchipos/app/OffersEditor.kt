@@ -101,7 +101,7 @@ class OffersEditor(private val a: Activity) {
             .setPositiveButton(R.string.btn_save, null)
             .setNegativeButton(android.R.string.cancel, null)
         if (o != null) b.setNeutralButton(R.string.offer_delete) { _, _ ->
-            Offers.save(a, Offers.all(a).filter { it.id != o.id }); list()
+            Shared.edit(a, Shared.Group.OFFERS) { Offers.save(a, Offers.all(a).filter { it.id != o.id }); list() }
         }
         val d = b.show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -115,10 +115,12 @@ class OffersEditor(private val a: Activity) {
                 else -> {
                     val ch = places[(group.checkedRadioButtonId - 1000).coerceIn(0, places.size - 1)]
                     val saved = Offers.Offer(o?.id ?: Offers.newId(), n, p.first, p.second, m, ch, active.isChecked)
-                    val all = Offers.all(a)
-                    Offers.save(a, if (o == null) all + saved else all.map { if (it.id == o.id) saved else it })
-                    d.dismiss()
-                    list()
+                    Shared.edit(a, Shared.Group.OFFERS) {
+                        val all = Offers.all(a)
+                        Offers.save(a, if (o == null) all + saved else all.map { if (it.id == o.id) saved else it })
+                        d.dismiss()
+                        list()
+                    }
                 }
             }
         }

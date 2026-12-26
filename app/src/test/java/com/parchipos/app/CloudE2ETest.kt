@@ -244,4 +244,64 @@ class CloudE2ETest {
         assertEquals(ownerId, a.getString("userId"))
         assertEquals(Pin.proof(ok.key, "approval:priceEdit", uid, a.getLong("at")), a.getString("proof"))
     }
+
+    /** The outlet's shared settings, taken by the real server and handed to a second phone. */
+    @Test fun offersLogoGstAndPayoutTermsReachTheNextPhone() {
+        val admin = Web(server!!)
+        admin.ok("POST", "/api/auth/login", JSONObject().put("login", System.getenv("PARCHI_E2E_ADMIN")).put("password", System.getenv("PARCHI_E2E_PASSWORD")))
+        val login = "e2e-shared-$now"
+        val acc = admin.ok("POST", "/api/admin/accounts", JSONObject().put("name", "E2E shared $now").put("maxDevices", 3)
+            .put("outlet", JSONObject().put("name", "Main")).put("owner", JSONObject().put("login", login).put("name", "Owner").put("password", "owner-pass-123")))
+        val accountId = acc.getJSONObject("account").getString("id")
+        val owner = Web(server)
+        owner.ok("POST", "/api/auth/login", JSONObject().put("login", login).put("password", "owner-pass-123"))
+        owner.ok("POST", "/api/me/pin", JSONObject().put("password", "owner-pass-123").put("pin", "2468"))
+        fun code() = owner.ok("POST", "/api/accounts/$accountId/codes", JSONObject().put("outletId", acc.getString("outletId"))).getString("code")
+        fun prefs() = c.getSharedPreferences("parchipos", Context.MODE_PRIVATE)
+        prefs().edit().clear().commit()
+
+        val offer = Offers.Offer("of_1", "Free brownie", "itm_b", null, 399.0, "ZOMATO", true)
+        val chaska = Payouts.Listing("l2", "Chaska Club")
+        val swiggy = Payouts.Account("SWIGGY", chaska)
+        val terms = Payouts.Terms(commissionPct = 21.5, feePerOrder = 7.25, adsPct = 5.0, adsOn = true, adsFrom = "20261124", adsPast = listOf(Payouts.AdRun("", "20260930")))
+        val rules = listOf(Payouts.PackingRule("", 6.5, true))
+        Offers.save(c, listOf(offer))
+        Payouts.setListings(c, "SWIGGY", listOf(chaska))
+        Payouts.setPackingRules(c, rules)
+        Payouts.setTerms(c, swiggy, terms)
+        Prefs.saveGst(c, Prefs.localShop(c).copy(legalName = "Punjabi Rasoi Foods", state = "Delhi", stateCode = "07", gstRate = 12.0))
+        val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(64, 32, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        Logo.localFile(c).writeBytes(png)
+
+        CloudSetup.connect(c, server, code(), "Counter")
+        assertEquals("", SyncEngine.runOnce(c))
+        val ok = Manager.check(c, "2468", Manager.OWNERS) as Manager.Check.Ok
+        Manager.begin(ok.staff, ok.key)
+        Shared.Group.values().forEach { Shared.upload(c, it) }
+        Payouts.setTerms(c, swiggy, terms.copy(commissionPct = 23.0), from = "20261207")
+        assertEquals("", SyncEngine.runOnce(c))
+        assertEquals("nothing refused", emptyList<String>(), Store.rejected(c))
+        assertEquals(0, Store.outboxCount(c))
+        Offers.save(c, listOf(offer.copy(minBill = 499.0), offer.copy(id = "of_2")))
+        Offers.save(c, listOf(offer.copy(minBill = 499.0)))
+        assertEquals("", SyncEngine.runOnce(c))
+        assertEquals("a removal is taken too", emptyList<String>(), Store.rejected(c))
+
+        // The next phone starts empty.
+        Manager.lock()
+        Store.closeForTests()
+        c.filesDir.listFiles()?.forEach { it.delete() }
+        c.deleteDatabase("parchi.db")
+        prefs().edit().clear().commit()
+        CloudSetup.connect(c, server, code(), "Window")
+        assertEquals("", SyncEngine.runOnce(c))
+        assertEquals(listOf(offer.copy(minBill = 499.0)), Offers.all(c))
+        assertEquals(listOf(chaska), Payouts.listings(c, "SWIGGY"))
+        assertEquals(rules, Payouts.packingRules(c))
+        assertEquals(listOf(Payouts.Version(Payouts.FROM_START, terms), Payouts.Version("20261207", terms.copy(commissionPct = 23.0))), Payouts.versions(c, swiggy))
+        val shop = Prefs.shop(c)
+        assertEquals(listOf("Punjabi Rasoi Foods", "Delhi", "07", 12.0), listOf(shop.legalName, shop.state, shop.stateCode, shop.gstRate))
+        org.junit.Assert.assertArrayEquals(png, File(shop.logoPath).readBytes())
+        assertTrue(Shared.asks(c).isEmpty())
+    }
 }

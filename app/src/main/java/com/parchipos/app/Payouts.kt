@@ -228,15 +228,36 @@ object Payouts {
         val key: String get() = channel + (listing?.let { ":" + it.id } ?: "")
     }
 
-    private fun listingsKey(ch: String) = "payout.listings.$ch"
+    /** An account's terms from [from] (yyyyMMdd, a week's first day; "00000000": from the start) until the next version. */
+    data class Version(val from: String, val terms: Terms)
 
-    fun listings(c: Context, channel: String): List<Listing> = try {
-        val a = org.json.JSONArray(Prefs.p(c).getString(listingsKey(channel), "[]"))
-        (0 until a.length()).map { a.getJSONObject(it) }.map { Listing(it.optString("id"), it.optString("name")) }.filter { it.id.isNotBlank() }
-    } catch (_: Exception) { emptyList() }
+    const val FROM_START = "00000000"
 
-    fun setListings(c: Context, channel: String, list: List<Listing>) = Prefs.p(c).edit().putString(listingsKey(channel),
-        org.json.JSONArray().apply { list.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } }.toString()).apply()
+    /** Where the listings, packing rules and terms are kept: on this device ([Local]) or for the outlet ([Shared]). */
+    internal interface Settings {
+        fun listings(channel: String): List<Listing>
+        fun setListings(channel: String, list: List<Listing>)
+        fun packingRules(): List<PackingRule>
+        fun setPackingRules(rules: List<PackingRule>)
+        /** An account's own versions, oldest first. */
+        fun versions(a: Account): List<Version>
+        fun setVersions(a: Account, list: List<Version>)
+    }
+
+    private fun reading(c: Context): Settings = if (Shared.used(c, Shared.Group.PAYOUTS)) Shared.SharedPayouts(c) else Local(c)
+
+    private fun writing(c: Context, change: (Settings) -> Unit) {
+        if (!Shared.writes(c, Shared.Group.PAYOUTS)) { change(Local(c)); return }
+        Store.tx(c) {
+            // The first change shares the rest of what this device has with it.
+            if (!Shared.has(c, Shared.Group.PAYOUTS)) Shared.upload(c, Shared.Group.PAYOUTS)
+            change(Shared.SharedPayouts(c))
+        }
+    }
+
+    fun listings(c: Context, channel: String): List<Listing> = reading(c).listings(channel)
+    fun setListings(c: Context, channel: String, list: List<Listing>) = writing(c) { it.setListings(channel, list) }
+
 
     /** Every account of [channels]: each listing, or the platform itself when it has none. */
     fun accounts(c: Context, channels: List<String>): List<Account> =
@@ -244,10 +265,15 @@ object Payouts {
 
     /**
      * Whether [s] belongs to [a]. An order from before the platform's
-     * listings were set up (no listing on it) counts towards the first one.
+     * listings were set up (no listing on it) counts towards the first one,
+     * and one from a phone that had its own list goes by the restaurant's name.
      */
-    fun belongs(s: Sale, a: Account, firstListingId: String?): Boolean =
-        s.channel == a.channel && (a.listing == null || (s.listing ?: firstListingId) == a.listing.id)
+    fun belongs(s: Sale, a: Account, listed: List<Listing>): Boolean {
+        if (s.channel != a.channel) return false
+        if (a.listing == null) return true
+        val its = listed.find { it.id == s.listing } ?: listed.find { it.name.equals(s.listingName, ignoreCase = true) } ?: listed.firstOrNull()
+        return its?.id == a.listing.id
+    }
 
     data class Week(
         val account: Account,
@@ -271,20 +297,25 @@ object Payouts {
     /**
      * One account's payout weeks, newest first, from its orders (voided ones
      * included, worth nothing) and what was recorded as received.
-     * [firstListingId]: the platform's first listing, which takes orders that name none.
+     * Each week goes by the version of the terms in force when it started.
+     * [listed]: the platform's listings, the first of which takes orders that name none.
      */
-    fun weeks(account: Account, sales: List<Sale>, terms: Terms, received: Map<String, Received>, firstListingId: String? = account.listing?.id): List<Week> =
-        sales.filter { belongs(it, account, firstListingId) }
-            .groupBy { weekStartOf(it.time, terms) }
+    fun weeks(account: Account, sales: List<Sale>, versions: List<Version>, received: Map<String, Received>, listed: List<Listing> = listOfNotNull(account.listing)): List<Week> =
+        sales.filter { belongs(it, account, listed) }
+            .groupBy { weekStartOf(it.time, at(versions, it.day)) }
             .map { (start, list) ->
                 val orders = list.sortedBy { it.time }
+                val terms = at(versions, dayKey(start))
                 Week(account, start, orders, forOrders(orders, terms), received[dayKey(start)], terms)
             }
             .sortedByDescending { it.start }
 
+    fun weeks(account: Account, sales: List<Sale>, terms: Terms, received: Map<String, Received>): List<Week> =
+        weeks(account, sales, listOf(Version(FROM_START, terms)), received)
+
     /** [weeks] for an account, its terms and recorded payouts read from the device. */
     fun weeks(c: Context, account: Account): List<Week> =
-        weeks(account, Sales.all(c), terms(c, account), received(c, account), listings(c, account.channel).firstOrNull()?.id)
+        weeks(account, Sales.all(c), versions(c, account), received(c, account), listings(c, account.channel))
 
     // ── Packing charges on platform orders ──────────────────────────────
 
@@ -307,29 +338,60 @@ object Payouts {
         return r2(total)
     }
 
-    private const val PACKING_KEY = "payout.packing"
-
     /** The outlet's packing rules, the same on every platform. */
-    fun packingRules(c: Context): List<PackingRule> = try {
-        val a = org.json.JSONArray(Prefs.p(c).getString(PACKING_KEY, "[]"))
-        (0 until a.length()).map { a.getJSONObject(it) }.map { PackingRule(it.optString("category"), it.optDouble("amount", 0.0), it.optBoolean("perItem")) }
-    } catch (_: Exception) { emptyList() }
-
-    fun setPackingRules(c: Context, rules: List<PackingRule>) = Prefs.p(c).edit().putString(PACKING_KEY,
-        org.json.JSONArray().apply { rules.forEach { put(JSONObject().put("category", it.category).put("amount", it.amount).put("perItem", it.perItem)) } }.toString()).apply()
+    fun packingRules(c: Context): List<PackingRule> = reading(c).packingRules()
+    fun setPackingRules(c: Context, rules: List<PackingRule>) = writing(c) { it.setPackingRules(rules) }
 
     // ── Storage: terms in preferences, received payouts as local records ──
 
-    private fun termsKey(a: Account) = "payout.terms.${a.key}"
+    /** This device's own payout settings, in its preferences. */
+    internal class Local(c: Context) : Settings {
+        private val p = Prefs.p(c)
+        private fun rows(key: String): List<JSONObject> = try {
+            org.json.JSONArray(p.getString(key, "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        } catch (_: Exception) { emptyList() }
+        private fun put(key: String, rows: List<JSONObject>) = p.edit().putString(key, org.json.JSONArray(rows).toString()).apply()
 
-    /** An account's terms; a listing without its own starts from its platform's. */
-    fun terms(c: Context, a: Account): Terms =
-        (Prefs.p(c).getString(termsKey(a), null) ?: a.listing?.let { Prefs.p(c).getString(termsKey(Account(a.channel)), null) })
-            ?.let { try { Terms.from(JSONObject(it)) } catch (_: Exception) { null } } ?: Terms()
+        override fun listings(channel: String) =
+            rows("payout.listings.$channel").map { Listing(it.optString("id"), it.optString("name")) }.filter { it.id.isNotBlank() }
+        override fun setListings(channel: String, list: List<Listing>) =
+            put("payout.listings.$channel", list.map { JSONObject().put("id", it.id).put("name", it.name) })
 
-    fun setTerms(c: Context, a: Account, t: Terms) = Prefs.p(c).edit().putString(termsKey(a), t.toJson().toString()).apply()
+        override fun packingRules() = rows("payout.packing").map { PackingRule(it.optString("category"), it.optDouble("amount", 0.0), it.optBoolean("perItem")) }
+        override fun setPackingRules(rules: List<PackingRule>) =
+            put("payout.packing", rules.map { JSONObject().put("category", it.category).put("amount", it.amount).put("perItem", it.perItem) })
 
-    /** Kept on this device only: Parchi Cloud has no payout records yet. */
+        /** Before v0.21 an account had one set of terms, for every week. */
+        private fun single(a: Account) = "payout.terms.${a.key}"
+        private fun dated(a: Account) = "payout.versions.${a.key}"
+
+        override fun versions(a: Account): List<Version> =
+            if (p.contains(dated(a))) rows(dated(a)).map { Version(it.optString("from"), Terms.from(it.optJSONObject("terms"))) }
+            else p.getString(single(a), null)?.let { try { listOf(Version(FROM_START, Terms.from(JSONObject(it)))) } catch (_: Exception) { null } }.orEmpty()
+        override fun setVersions(a: Account, list: List<Version>) = put(dated(a), list.map { JSONObject().put("from", it.from).put("terms", it.terms.toJson()) })
+    }
+
+    /** An account's versions; a listing without its own goes by its platform's. */
+    fun versions(c: Context, a: Account): List<Version> = reading(c).let { r -> r.versions(a).ifEmpty { if (a.listing != null) r.versions(Account(a.channel)) else emptyList() } }
+
+    /** The terms that apply now. */
+    fun terms(c: Context, a: Account): Terms = versions(c, a).lastOrNull()?.terms ?: Terms()
+
+    /**
+     * New terms for [a]: for weeks starting on or after [from] (yyyyMMdd), the
+     * earlier ones keeping theirs; null corrects the latest version in place.
+     */
+    fun setTerms(c: Context, a: Account, t: Terms, from: String? = null) {
+        val had = versions(c, a)
+        val at = if (had.isEmpty()) FROM_START else from ?: had.last().from
+        val now = had.filter { it.from < at } + Version(at, t)
+        writing(c) { it.setVersions(a, now) }
+    }
+
+    /** The terms for [day] (yyyyMMdd): the latest version that had started. */
+    private fun at(versions: List<Version>, day: String): Terms = (versions.lastOrNull { it.from <= day } ?: versions.firstOrNull())?.terms ?: Terms()
+
+    /** Kept on this device only: Parchi Cloud has no records of payouts received yet. */
     const val KIND = "payout"
 
     private fun recId(a: Account, weekKey: String) = "pay_${a.key.replace(':', '_')}_$weekKey"

@@ -190,7 +190,8 @@ kitchen count them too.
 
 ### Payouts and reconciliation
 
-**Settings → Swiggy & Zomato payouts** (a manager's PIN on Parchi Cloud).
+**Settings → Swiggy & Zomato payouts** (a manager's PIN on Parchi Cloud; the
+owner's to change terms, restaurants or packing charges).
 
 - **Terms**, one set per platform, copied from its payout statement:
   - commission %, and whether it is also charged on packing
@@ -242,7 +243,11 @@ kitchen count them too.
   - Net order value: ₹3,837.02.
   - Expected: ₹959.26 + ₹70.60 in fees, ₹368.09 in tax, payout ₹2,439.07,
     exactly as the statement shows.
-- Terms and recorded payouts are kept on this device, not synced yet.
+- **New rates.** After changing the terms, choose when they start: from this
+  week, so past weeks keep the terms they had, or for past weeks too when the
+  old terms were wrong.
+- On Parchi Cloud, the terms, restaurants and packing charges are the
+  outlet's, on every device. Recorded payouts are kept on this device only.
 
 ## Expenses
 
@@ -380,6 +385,15 @@ What happens on connect:
   - If the account has none yet, the Parchi Cloud screen offers to upload
     the device's menu. That needs an owner's or manager's PIN.
 - **Bill header.** It works the same way as the menu.
+- **Offers, logo, GST details and payout terms** are the outlet's too, so a
+  device that joins gets them without typing. For any this device already had:
+  - If the outlet has none, the Parchi Cloud screen offers to share them.
+  - If the outlet's are different, it asks which to keep. The device goes on
+    using its own until someone chooses; nothing is replaced silently.
+  - Sharing or changing payout terms takes the owner's PIN; the rest, an
+    owner's or manager's.
+  - Printers, paper width, the kitchen's target time and which device prints
+    QR orders stay each device's own.
 - **Customers.** Every credit name becomes a customer. The id comes from the
   name, so two devices that know "Ramesh" make the same customer.
 

@@ -17,27 +17,51 @@ import java.io.File
  */
 object Logo {
     private const val FILE = "logo.png"
+    private const val SHARED = "logo-outlet-"
+    /** The largest PNG Parchi Cloud takes. */
+    private const val MAX_BYTES = 128 * 1024
     /** Widest it prints, in dots: 80mm paper's full width. */
     private const val MAX_W = 576
 
     private val cache = HashMap<String, ByteArray>()
 
-    fun file(c: Context): File = File(c.filesDir, FILE)
+    /** This device's own picture. */
+    internal fun localFile(c: Context): File = File(c.filesDir, FILE)
 
     /** The chosen picture's path, or "" for the built-in wordmark. */
-    fun path(c: Context): String = file(c).takeIf { it.exists() }?.absolutePath ?: ""
+    fun path(c: Context): String {
+        if (!Shared.used(c, Shared.Group.LOGO)) return localFile(c).takeIf { it.exists() }?.absolutePath ?: ""
+        // The outlet's: written out once per version, so a new one never prints from the cache of the old.
+        val rec = Shared.logoRecord(c) ?: return ""
+        val f = File(c.filesDir, "$SHARED${rec.updatedAt}.png")
+        if (!f.exists()) {
+            val png = Shared.logo(c) ?: return ""
+            c.filesDir.listFiles { x -> x.name.startsWith(SHARED) }?.forEach { it.delete() }
+            // Whole or not at all: a till may be printing meanwhile.
+            val tmp = File(c.filesDir, "$FILE.tmp")
+            tmp.writeBytes(png)
+            tmp.renameTo(f)
+        }
+        return f.absolutePath
+    }
 
     /** Reads a picture the owner picked, makes it printable and keeps it. False if it couldn't be read. */
     fun set(c: Context, uri: Uri): Boolean = try {
         val src = c.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("unreadable")
         val bw = toPrintable(src)
-        file(c).outputStream().use { bw.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val png = ByteArrayOutputStream().also { bw.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        if (Shared.writes(c, Shared.Group.LOGO)) {
+            check(png.size <= MAX_BYTES) { "too large" }
+            Shared.putLogo(c, png)
+        } else localFile(c).writeBytes(png)
         synchronized(cache) { cache.clear() }
         true
     } catch (_: Exception) { false }
 
     fun clear(c: Context) {
-        file(c).delete()
+        // Shared, only the outlet's goes; before anything is shared, there is just this device's own.
+        if (Shared.writes(c, Shared.Group.LOGO) && Shared.has(c, Shared.Group.LOGO)) Shared.putLogo(c, null)
+        else localFile(c).delete()
         synchronized(cache) { cache.clear() }
     }
 

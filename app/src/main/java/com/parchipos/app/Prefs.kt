@@ -156,7 +156,7 @@ object Prefs {
         if (h == null || Store.get(c, "cloud.headerChoice") == "ask") return local
         // A field cleared to null prints as nothing, never as the text "null".
         fun text(k: String) = h.optStringOrNull(k) ?: ""
-        return local.copy(
+        return (if (Shared.used(c, Shared.Group.GST)) Shared.gst(c, local) else local).copy(
             name = text("shopName").ifBlank { Cloud.outlet(c)?.optStringOrNull("name") ?: local.name },
             address = text("address"),
             phone = text("phone"),
@@ -192,6 +192,9 @@ object Prefs {
         writeShop(c, s)
         savePrinters(c, bill, kitchen)
     }
+
+    /** This device's own GST details, the rest of its settings left as they are. */
+    internal fun saveGst(c: Context, s: Shop) = writeShop(c, localShop(c).copy(legalName = s.legalName, state = s.state, stateCode = s.stateCode, gstRate = s.gstRate, sac = s.sac))
 
     private fun writeShop(c: Context, s: Shop) {
         p(c).edit()

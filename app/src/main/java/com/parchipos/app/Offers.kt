@@ -39,7 +39,12 @@ object Offers {
     const val COUNTER = "COUNTER"
     private const val KEY = "offers"
 
-    fun all(c: Context): List<Offer> = try {
+    /** The outlet's offers when it shares them ([Shared]), else this device's own. */
+    fun all(c: Context): List<Offer> = if (Shared.used(c, Shared.Group.OFFERS)) Shared.sharedOffers(c) else local(c)
+
+    fun save(c: Context, list: List<Offer>) = if (Shared.writes(c, Shared.Group.OFFERS)) Shared.putOffers(c, list) else saveLocal(c, list)
+
+    internal fun local(c: Context): List<Offer> = try {
         val a = JSONArray(Prefs.p(c).getString(KEY, "[]"))
         (0 until a.length()).map { a.getJSONObject(it) }.map {
             Offer(it.optString("id"), it.optString("name"), it.optString("itemId"),
@@ -48,7 +53,7 @@ object Offers {
         }.filter { it.id.isNotBlank() && it.itemId.isNotBlank() }
     } catch (_: Exception) { emptyList() }
 
-    fun save(c: Context, list: List<Offer>) = Prefs.p(c).edit().putString(KEY, JSONArray().apply {
+    internal fun saveLocal(c: Context, list: List<Offer>) = Prefs.p(c).edit().putString(KEY, JSONArray().apply {
         list.forEach {
             put(JSONObject().put("id", it.id).put("name", it.name).put("itemId", it.itemId).put("variant", it.variant ?: "")
                 .put("minBill", it.minBill).put("channel", it.channel ?: "").put("active", it.active))

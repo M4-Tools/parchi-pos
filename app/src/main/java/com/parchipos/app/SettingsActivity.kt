@@ -133,7 +133,7 @@ class SettingsActivity : ParchiActivity() {
         findViewById<Button>(R.id.btnLogoChange).setOnClickListener {
             asOwner { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), REQ_LOGO) }
         }
-        findViewById<Button>(R.id.btnLogoDefault).setOnClickListener { asOwner { Logo.clear(this); renderLogo() } }
+        findViewById<Button>(R.id.btnLogoDefault).setOnClickListener { asOwner { Logo.clear(this); renderLogo(); SyncEngine.kick(this) } }
         fillShop()
 
         billKind.setOnCheckedChangeListener { _, id ->
@@ -328,7 +328,25 @@ class SettingsActivity : ParchiActivity() {
             // What is being typed stays; a fresh unlock shows the outlet's current header to edit.
             if (cloudHeader && (!unlocked || !wasUnlocked) || !field.hasFocus()) field.setText(value)
         }
+        // The GST details go with the header, once this device's own aren't in question.
+        val gstShared = gstShared()
+        for (v in listOf<View>(legalName, gstRate, sac, gstState)) v.isEnabled = !gstShared || unlocked
+        if (gstShared && (!unlocked || !wasUnlocked)) fillGst(shown)
+        if (Shared.asks(this).isNotEmpty()) entry.text = entry.text.toString() + "\n" + getString(R.string.shared_waiting)
     }
+
+    private fun gstShared(): Boolean =
+        Cloud.connected(this) && Cloud.outlet(this) != null && Store.get(this, "cloud.headerChoice") != "ask" && !Shared.differs(this, Shared.Group.GST)
+
+    private fun fillGst(shop: Prefs.Shop) {
+        legalName.setText(shop.legalName)
+        gstRate.setText(Sales.money(shop.gstRate).removeSuffix(".00"))
+        sac.setText(shop.sac)
+        state = shop.state; stateCode = shop.stateCode
+        renderGst()
+    }
+
+    private fun gstOf(s: Prefs.Shop) = listOf(s.legalName, s.state, s.stateCode, s.gstRate, s.sac)
 
     /**
      * The outlet's header, as typed here by whoever unlocked, signed with
@@ -351,6 +369,7 @@ class SettingsActivity : ParchiActivity() {
             header.put("shopName", typed.name.trim()).put("address", typed.address.trim()).put("phone", typed.phone.trim())
                 .put("gstin", typed.gstin.trim().uppercase()).put("footer", typed.footer.trim())
             if (!header.has("logo")) header.put("logo", Prefs.localShop(this).brand)
+            if (gstShared() && gstOf(typed) != gstOf(Prefs.shop(this))) Shared.gstInto(header, typed)
             if (header.toString() == before) return@tx false
             Store.saveRecord(this, CloudSetup.sign(this, rec.copy(data = JSONObject(rec.data.toString()).put("header", header), dirty = true), session.staff, session.key))
             true
@@ -491,8 +510,12 @@ class SettingsActivity : ParchiActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_BT_ON && resultCode == RESULT_OK) pickBluetooth(pickingForKitchen)
         if (requestCode == REQ_LOGO && resultCode == RESULT_OK) data?.data?.let { uri ->
-            toast(getString(if (Logo.set(this, uri)) R.string.logo_saved else R.string.logo_failed))
-            renderLogo()
+            // Asked again only if the unlock ran out while the picture was being picked.
+            asOwner {
+                toast(getString(if (Logo.set(this, uri)) R.string.logo_saved else R.string.logo_failed))
+                renderLogo()
+                SyncEngine.kick(this)
+            }
         }
     }
 
@@ -533,11 +556,7 @@ class SettingsActivity : ParchiActivity() {
         phone.setText(shop.phone)
         gstin.setText(shop.gstin)
         footer.setText(shop.footer)
-        legalName.setText(shop.legalName)
-        gstRate.setText(Sales.money(shop.gstRate).removeSuffix(".00"))
-        sac.setText(shop.sac)
-        state = shop.state; stateCode = shop.stateCode
-        renderGst()
+        fillGst(shop)
         renderPrinters()
     }
 
@@ -593,7 +612,8 @@ class SettingsActivity : ParchiActivity() {
         val bill = readBill()
         val kitchen = readKitchen()
         // Connected, the header on screen is the outlet's: this phone's own stays as it was.
-        val shop = if (Cloud.connected(this)) Prefs.localShop(this).let { l -> readShop().copy(name = l.name, address = l.address, phone = l.phone, gstin = l.gstin, footer = l.footer) } else readShop()
+        val shop = if (Cloud.connected(this)) Prefs.localShop(this).let { l -> readShop().copy(name = l.name, address = l.address, phone = l.phone, gstin = l.gstin, footer = l.footer)
+            .let { s -> if (gstShared()) s.copy(legalName = l.legalName, state = l.state, stateCode = l.stateCode, gstRate = l.gstRate, sac = l.sac) else s } } else readShop()
         val bad = problem(bill) ?: if (shop.printParchi && !kitchen.sameAsBill) problem(kitchen.target) else null
         if (bad != null) { if (!quiet) toast(bad); return false }
         Prefs.save(this, bill, kitchen, shop)

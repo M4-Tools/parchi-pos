@@ -54,7 +54,10 @@ object CloudSetup {
         val p = CloudApi.pair(server, code.trim(), name.trim(), Prefs.letter(c).ifBlank { null }, SyncEngine.appVersion(c))
         val me = Cloud.Me(server.trimEnd('/'), p.deviceId, p.deviceKey, p.accountId, p.accountName, p.outletId, p.outletName, p.letter, name.trim(), System.currentTimeMillis())
         Store.tx(c) { db ->
+            // Joining again after this device was removed: what it used stays its own until the new account answers.
+            Shared.keepLocally(c)
             for (key in listOf("cloud.cursor", "cloud.windowDone", "cloud.windowUpTo", "cloud.historyFrom", "cloud.removed", "cloud.upgrade", "cloud.error", "cloud.devices", "cloud.menuChoice", "cloud.headerChoice")) Store.put(c, key, null)
+            db.execSQL("DELETE FROM kv WHERE key LIKE 'cloud.shared.%'")
             // A new account starts its own invoice series; the first sync raises it if this device's slot had one.
             db.execSQL("DELETE FROM kv WHERE key LIKE 'inv.%'")
             Cloud.saveMe(c, me)
@@ -138,6 +141,7 @@ object CloudSetup {
         Live.stop()
         val mine = Cloud.me(c)?.deviceId
         Store.tx(c) { db ->
+            Shared.keepLocally(c)
             db.execSQL("DELETE FROM kv WHERE (key LIKE 'cloud.%' AND key != 'cloud.server') OR key LIKE 'inv.%'")
             forgetAccount(db, keepExpensesOf = mine)
         }
@@ -231,6 +235,8 @@ object CloudSetup {
             val header = (rec.data.optJSONObject("header") ?: JSONObject())
             for (k in listOf("shopName", "address", "phone", "gstin", "footer")) local.optString(k).takeIf { it.isNotBlank() }?.let { header.put(k, it) }
             header.put("logo", Prefs.shop(c).brand)
+            // The GST details are the header's too, unless the outlet already has them.
+            if (!Shared.has(c, Shared.Group.GST)) Shared.gstInto(header, Prefs.localShop(c))
             val data = JSONObject(rec.data.toString()).put("header", header)
             Store.saveRecord(c, sign(c, rec.copy(data = data), staff, key))
             Store.put(c, "cloud.headerChoice", null)
