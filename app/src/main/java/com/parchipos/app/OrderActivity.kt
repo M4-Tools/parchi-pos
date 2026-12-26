@@ -283,8 +283,8 @@ class OrderActivity : ParchiActivity() {
         }
         box.addView(buttons)
         // The guest's name and mobile number, for the bill and the customer list. Both optional.
-        val guestName = EditText(this).apply { hint = getString(R.string.hint_customer); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
-        val guestPhone = EditText(this).apply { hint = getString(R.string.hint_customer_phone); inputType = InputType.TYPE_CLASS_PHONE }
+        val guestName = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS }
+        val guestPhone = EditText(this).apply { inputType = InputType.TYPE_CLASS_PHONE }
         guestPhone.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -293,8 +293,8 @@ class OrderActivity : ParchiActivity() {
                 Contacts.find(this@OrderActivity, s.toString())?.name?.takeIf { it.isNotBlank() }?.let { guestName.setText(it) }
             }
         })
-        box.addView(guestPhone, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-        box.addView(guestName)
+        Ui.addField(box, getString(R.string.hint_customer_phone), guestPhone)
+        Ui.addField(box, getString(R.string.hint_customer), guestName)
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.bill_preview_title, name))
             .setView(ScrollView(this).apply { addView(box) })
@@ -314,9 +314,10 @@ class OrderActivity : ParchiActivity() {
 
     /** "50" is ₹50 off, "10%" is 10%. Over the till rules' limit, a PIN first. */
     private fun askDiscount(subtotal: Double, done: (Double, String, Manager.Approval?) -> Unit) {
-        val amount = EditText(this).apply { hint = "₹ or %"; inputType = InputType.TYPE_CLASS_TEXT }
+        val amount = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT }
         val why = EditText(this).apply { hint = getString(R.string.hint_disc_reason) }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); addView(amount); addView(why) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            Ui.addField(this, getString(R.string.label_disc_amount), amount); Ui.addField(this, getString(R.string.label_disc_reason), why) }
         AlertDialog.Builder(this).setTitle(R.string.title_discount).setView(box)
             .setPositiveButton(R.string.btn_apply) { _, _ ->
                 val t = amount.text.toString().trim()
@@ -332,9 +333,10 @@ class OrderActivity : ParchiActivity() {
     private fun takeBack(p: Party, name: String, r: Tables.Round, idx: Int) {
         val l = r.lines[idx]
         Manager.approve(this, Rules.CANCEL_SENT) { approval ->
-            val qty = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(if (l.qty == 1) "1" else ""); hint = getString(R.string.takeback_qty, l.qty) }
-            val why = EditText(this).apply { hint = getString(R.string.takeback_reason) }
-            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); addView(qty); addView(why) }
+            val qty = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(if (l.qty == 1) "1" else "") }
+            val why = EditText(this)
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+                Ui.addField(this, getString(R.string.takeback_qty, l.qty), qty); Ui.addField(this, getString(R.string.takeback_reason), why) }
             val d = AlertDialog.Builder(this).setTitle(getString(R.string.takeback_title, l.name)).setView(box)
                 .setPositiveButton(R.string.btn_takeback, null).setNegativeButton(android.R.string.cancel, null).create()
             d.show()

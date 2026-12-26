@@ -161,7 +161,7 @@ object Sync {
         val (code, text) = try { request(method, url, Prefs.syncKey(c), json) } catch (e: Exception) {
             throw SyncError("Offline or server unreachable (${e.javaClass.simpleName})")
         }
-        if (code == 401) throw SyncError("Key not recognised — check it in IceCreamOS")
+        if (code == 401) throw SyncError("Key not recognised — check it in the office system")
         if (code !in 200..299) throw SyncError("Server error $code")
         return try { JSONObject(text) } catch (_: Exception) { JSONObject() }
     }

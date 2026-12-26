@@ -56,7 +56,7 @@ class MenuEditor(
         setPadding(dp(12), 0, dp(12), 0)
         Type.style(this, Type.Role.TITLE, figures = number)
         setTextColor(a.getColor(R.color.ink))
-        setHintTextColor(a.getColor(R.color.ink_hint))
+        setHintTextColor(a.getColor(R.color.ink_faint))
         isSingleLine = true
         gravity = Gravity.CENTER_VERTICAL or if (number) Gravity.END else Gravity.START
         inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -128,9 +128,10 @@ class MenuEditor(
 
     /**
      * Add or edit an item: name, category (typed or tapped), its price or
-     * sizes, and its price on each platform the outlet sells on.
+     * sizes, and its price on each platform the outlet sells on. A new one
+     * can start [inCategory].
      */
-    fun edit(existing: MenuItem?) {
+    fun edit(existing: MenuItem?, inCategory: String = "") {
         val platforms = Channels.available(a)
         val form = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, dp(24), dp(8)) }
 
@@ -145,7 +146,7 @@ class MenuEditor(
             hint = a.getString(R.string.hint_category)
             threshold = 1
             setAdapter(ArrayAdapter(a, android.R.layout.simple_dropdown_item_1line, categories))
-            setText(existing?.category.orEmpty())
+            setText(existing?.category ?: inCategory)
         }
         form.addView(category, LinearLayout.LayoutParams(match, dp(48)))
         if (categories.isNotEmpty()) {

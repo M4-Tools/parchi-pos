@@ -28,6 +28,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -122,7 +124,7 @@ class MainActivity : ParchiActivity() {
         }
     }
     /** A sync brought something: the menu may have changed (the cart never does). */
-    private val cloudChanged: () -> Unit = { if (!isFinishing) { reloadMenu(); renderCloudDot(); btnTables.visibility = if (!inTable && Tables.enabled(this)) View.VISIBLE else View.GONE } }
+    private val cloudChanged: () -> Unit = { if (!isFinishing) { reloadMenu(); renderCloudDot(); btnTables.visibility = if (!inTable && Tables.enabled(this)) View.VISIBLE else View.GONE; showKitchenNav() } }
 
     private var menu: List<MenuItem> = emptyList()
     /** Insertion-ordered, so the bill lists items in the order they were rung up. */
@@ -154,6 +156,11 @@ class MainActivity : ParchiActivity() {
      * Keeping it across bills once put a following day's sales on the old date.
      */
     private var billDay: Long? = null
+    /** What a PIN allowed on an order that was kept without it: asked for again when it is charged. */
+    private val askAgain = LinkedHashSet<String>()
+    /** The order as last kept ([keepOrder]); not until onCreate has read the one before. */
+    private var keptOrder: String? = null
+    private var ready = false
 
     /**
      * Table mode (dine-in, plan §15): the cart is the next round for this table, sent to the
@@ -283,12 +290,152 @@ class MainActivity : ParchiActivity() {
         })
         titleView.typeface = Fonts.display(this)
         titleView.setTextColor(getColor(R.color.ink))
+        // Before anything draws, and so saves, an empty order over it.
+        val kept = HeldOrders.current(this)
         layoutBody()
         btnCharge.setOnClickListener { charge(printSlips = true) }
         findViewById<Button>(R.id.btnSave).setOnClickListener { charge(printSlips = false) }
+        findViewById<Button>(R.id.btnHeld).setOnClickListener { pickHeld() }
+        findViewById<Button>(R.id.btnKitchenNav).setOnClickListener { open(KitchenActivity::class.java) }
+        val back = kept != null && comeBackTo(kept, recreated = savedInstanceState != null)
+        // A counter's order, when a table was opened instead: it waits on hold rather than being written over.
+        if (kept != null && !back && kept.optString("table").isEmpty()) { HeldOrders.hold(this, kept); HeldOrders.saveCurrent(this, null) }
+        ready = true
         renderPayment()
         intent.takeIf { it.hasExtra(EXTRA_BILL_DAY) }?.let { chooseBillDay(it.getLongExtra(EXTRA_BILL_DAY, 0)) }
-        readTable(intent)
+        if (back) renderTableMode() else readTable(intent)
+    }
+
+    // ── Orders kept and on hold ───────────────────────────────────────
+
+    /**
+     * The order that was on the till when Android closed the app. A table's
+     * comes back with its table, unless the till was opened for another one.
+     */
+    private fun comeBackTo(o: JSONObject, recreated: Boolean): Boolean {
+        val asked = intent.getStringExtra(EXTRA_TABLE)
+        val table = o.optString("table").ifEmpty { null }
+        if (!recreated && asked != null && asked != table) return false
+        if (table != null) {
+            if (Tables.tables(this).none { it.id == table }) return false
+            // Billed, cancelled or moved from another device meanwhile: nothing to add a round to.
+            val order = o.optString("tableOrder").ifEmpty { null }
+            if (order != null && Tables.order(this, order)?.let { it.status == Tables.OPEN && it.tableId == table } != true) return false
+            tableId = table
+            tableName = o.optString("tableName")
+            tableOrderId = order
+            tableCovers = o.optInt("covers").takeIf { it > 0 }
+        }
+        menu = Menu.all(this)
+        restore(o)
+        body.post { if (cart.isNotEmpty()) Feedback.bar(this, getString(R.string.order_kept, orderLabel(o))) }
+        return true
+    }
+
+    /** The order on the till as it stands, for [HeldOrders]. PIN approvals are named, not kept: only the PIN's holder can give them again. */
+    private fun snapshot(): JSONObject = JSONObject().apply {
+        put("lines", JSONArray().apply {
+            cart.values.forEach { l ->
+                put(JSONObject().put("key", l.key).put("itemId", l.itemId).put("name", l.name).put("price", l.price).put("qty", l.qty).put("note", l.note)
+                    .put("variant", l.variant).put("tax", l.tax).put("basePrice", l.basePrice).put("foc", l.foc).put("mrp", l.mrp).put("offerMin", l.offerMin))
+            }
+        })
+        put("customer", customer.text.toString()); put("phone", customerPhone.text.toString())
+        put("payment", payment); put("splitCash", splitCash)
+        put("channel", channel); put("listing", listing?.id)
+        put("packing", packing); put("packingEdited", packingEdited)
+        put("orderType", orderType); put("kot", kot); put("remark", remark)
+        put("discountPct", discountPct); put("discountFlat", discountFlat); put("discountReason", discountReason)
+        put("billDay", billDay)
+        put("table", tableId); put("tableName", tableName); put("tableOrder", tableOrderId); put("covers", tableCovers)
+        // The discount's own is asked for again when charging, if the bill still needs it.
+        put("approved", JSONArray((approvals.map { it.action } + askAgain).filter { it != Rules.DISCOUNT }.distinct()))
+    }
+
+    /** Puts [o] on the till in place of whatever is there. */
+    private fun restore(o: JSONObject, given: List<Manager.Approval> = emptyList()) {
+        fun text(j: JSONObject, k: String) = if (j.isNull(k)) null else j.getString(k)
+        fun number(j: JSONObject, k: String) = if (j.isNull(k)) null else j.getDouble(k)
+        cart.clear()
+        val lines = o.getJSONArray("lines")
+        for (i in 0 until lines.length()) lines.getJSONObject(i).let { l ->
+            val key = l.getString("key")
+            cart[key] = CartLine(key, text(l, "itemId"), l.getString("name"), l.getDouble("price"), l.getInt("qty"), l.optString("note"), text(l, "variant"),
+                number(l, "tax"), number(l, "basePrice"), text(l, "foc"), number(l, "mrp"), number(l, "offerMin"))
+        }
+        channel = text(o, "channel")?.takeIf { it in Channels.available(this) }
+        listing = channel?.let { ch -> Payouts.listings(this, ch).find { it.id == text(o, "listing") } }
+        packing = o.optDouble("packing", 0.0); packingEdited = o.optBoolean("packingEdited")
+        // The name first, so the number's look-up leaves it alone.
+        customer.setText(o.optString("customer")); customer.dismissDropDown()
+        customerPhone.setText(o.optString("phone"))
+        payment = o.optString("payment", "CASH"); splitCash = number(o, "splitCash")
+        orderType = o.optString("orderType", orderType); kot = o.optBoolean("kot", kot); remark = o.optString("remark")
+        discountPct = number(o, "discountPct"); discountFlat = o.optDouble("discountFlat", 0.0); discountReason = o.optString("discountReason")
+        billDay = if (o.isNull("billDay")) null else o.getLong("billDay")
+        approvals.clear(); approvals.addAll(given)
+        askAgain.clear()
+        o.optJSONArray("approved")?.let { a -> (0 until a.length()).map(a::getString).filterTo(askAgain) { action -> given.none { it.action == action } } }
+        cartOpen = false
+        renderSource()
+        renderPayment()
+        renderGrid()
+        renderCart()
+    }
+
+    /** Keeps the order as it is now, in case Android closes the app; writes only what changed. */
+    private fun keepOrder() {
+        if (!ready) return
+        val o = if (cart.isEmpty()) null else snapshot()
+        val s = o?.toString()
+        if (s == keptOrder) return
+        keptOrder = s
+        HeldOrders.saveCurrent(this, o)
+    }
+
+    /** "Ramesh · 3 items · ₹240", or without a name when none was typed. */
+    private fun orderLabel(o: JSONObject): String {
+        val lines = o.getJSONArray("lines").let { a -> (0 until a.length()).map(a::getJSONObject) }
+        val count = lines.sumOf { it.getInt("qty") }
+        val sum = lines.sumOf { it.getDouble("price") * it.getInt("qty") }
+        val off = (if (o.isNull("discountPct")) o.optDouble("discountFlat", 0.0) else sum * o.getDouble("discountPct") / 100).coerceIn(0.0, sum)
+        return listOf(o.optString("customer").trim().ifEmpty { lines.first().getString("name") + if (lines.size > 1) "…" else "" },
+            resources.getQuantityString(R.plurals.n_items, count, count), rs(Math.round((sum - off) * 100) / 100.0)).joinToString(" · ")
+    }
+
+    /** More → Hold: this order waits while someone else is served. */
+    private fun holdOrder() {
+        if (cart.isEmpty() || inTable) return // a table's round belongs to its table
+        val o = snapshot()
+        givenFor[HeldOrders.hold(this, o)] = approvals.toList()
+        clearCart()
+        Feedback.bar(this, getString(R.string.held_toast, orderLabel(o)))
+    }
+
+    /** Opens an order on hold; one already on the till changes places with it. */
+    private fun pickHeld() {
+        val held = HeldOrders.all(this)
+        if (held.isEmpty()) { showHeld(); return }
+        val time = SimpleDateFormat("HH:mm", Locale.US)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.held_title)
+            .setItems(held.map { time.format(Date(it.at)) + "  ·  " + orderLabel(it.order) }.toTypedArray()) { _, i ->
+                holdOrder()
+                restore(held[i].order, givenFor.remove(held[i].id).orEmpty())
+                HeldOrders.remove(this, held[i].id)
+                cartOpen = true
+                renderCart()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun showHeld() {
+        val n = if (inTable) 0 else HeldOrders.all(this).size
+        findViewById<Button>(R.id.btnHeld).apply {
+            visibility = if (n > 0) View.VISIBLE else View.GONE
+            text = resources.getQuantityString(R.plurals.held_orders, n, n)
+        }
     }
 
     /** The tables grid (or an order screen) sends a table here to ring up its next round. */
@@ -342,6 +489,7 @@ class MainActivity : ParchiActivity() {
             tableTitle.text = if (tableOrderId == null) getString(R.string.table_new_order, tableName) else getString(R.string.table_adding, tableName, sent + 1)
         }
         btnTables.visibility = if (!inTable && Tables.enabled(this)) View.VISIBLE else View.GONE
+        showKitchenNav()
         renderSource()
         renderCart()
     }
@@ -354,6 +502,7 @@ class MainActivity : ParchiActivity() {
 
     override fun onPause() {
         super.onPause()
+        keepOrder() // the name and number are typed without a redraw
         ui.removeCallbacks(syncTick)
         ui.removeCallbacks(chipTick)
         SyncEngine.unlisten(cloudChanged)
@@ -499,7 +648,7 @@ class MainActivity : ParchiActivity() {
         val row = findViewById<LinearLayout>(R.id.navRow)
         row.visibility = if (inHeader) View.GONE else View.VISIBLE
         listOf(
-            Triple(R.id.btnTables, R.string.btn_tables, R.drawable.ic_nav_tables), Triple(R.id.btnSales, R.string.btn_sales, R.drawable.ic_nav_sales),
+            Triple(R.id.btnTables, R.string.btn_tables, R.drawable.ic_nav_tables), Triple(R.id.btnKitchenNav, R.string.title_kitchen, R.drawable.ic_nav_kitchen), Triple(R.id.btnSales, R.string.btn_sales, R.drawable.ic_nav_sales),
             Triple(R.id.btnLedger, R.string.btn_ledger, R.drawable.ic_nav_dues), Triple(R.id.btnMenu, R.string.btn_menu, R.drawable.ic_nav_menu),
             Triple(R.id.btnSettings, R.string.title_settings, R.drawable.ic_nav_settings),
         ).forEachIndexed { i, (id, label, icon) ->
@@ -518,9 +667,21 @@ class MainActivity : ParchiActivity() {
                 b.compoundDrawablePadding = dp(1)
                 b.textSize = 11.5f
                 b.setPaddingRelative(0, dp(6), 0, dp(4))
-                row.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f).apply { if (i > 0) marginStart = dp(6) })
+                row.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginStart = dp(3); marginEnd = dp(3) }) // even whichever are hidden
             }
         }
+        showKitchenNav()
+    }
+
+    /** The kitchen's screen, one tap from the till: where KOTs are used, and every action still fits with its whole word. */
+    private fun showKitchenNav() {
+        val b = findViewById<Button>(R.id.btnKitchenNav)
+        val words = listOfNotNull(if (btnTables.visibility == View.VISIBLE) R.string.btn_tables else null,
+            R.string.title_kitchen, R.string.btn_sales, R.string.btn_ledger, R.string.btn_menu, R.string.title_settings).map { b.paint.measureText(getString(it)) }
+        val w = dp(resources.configuration.screenWidthDp)
+        val fits = if (resources.configuration.screenWidthDp >= 600) words.sumOf { (it + dp(52)).toDouble() } + dp(4) * words.size <= w - dp(40 + 220)
+            else words.max() + dp(4) <= (w - 2 * resources.getDimensionPixelSize(R.dimen.side_padding)) / words.size - dp(6)
+        b.visibility = if (fits && (Prefs.kotByDefault(this) || Tables.enabled(this))) View.VISIBLE else View.GONE
     }
 
     private fun open(cls: Class<*>) = startActivity(Intent(this, cls))
@@ -888,6 +1049,10 @@ class MainActivity : ParchiActivity() {
             cartLines.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ROW_DP)))
         }
 
+        if (addOnLines().isNotEmpty() && menu.any { Offers.isAddOnCategory(it.category) }) {
+            cartLines.addView(Ui.button(this, getString(R.string.btn_add_addon)) { pickAddOnLine() }.apply { setTextColor(getColor(R.color.accent)) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        }
         offerHint()?.let { cartLines.addView(it) }
 
         val subtotal = cart.values.sumOf { it.price * it.qty }
@@ -932,6 +1097,8 @@ class MainActivity : ParchiActivity() {
 
     /** What of the order is on screen: the one place that decides it. */
     private fun showCart() {
+        keepOrder()
+        showHeld()
         fun show(v: View, on: Boolean) { v.visibility = if (on) View.VISIBLE else View.GONE }
         val empty = cart.isEmpty()
         val full = !empty && (wide || cartOpen)
@@ -1071,14 +1238,14 @@ class MainActivity : ParchiActivity() {
     private fun clearWithUndo() {
         val lines = cart.values.map { it }
         val qtys = lines.map { it.qty }
-        val keepApprovals = approvals.toList()
+        val keepApprovals = approvals.toList(); val keepAsk = askAgain.toList()
         val day = billDay; val pct = discountPct; val flat = discountFlat; val why = discountReason; val note = remark
         val name = customer.text.toString(); val pay = payment; val ch = channel
         val phoneNo = customerPhone.text.toString(); val withKot = kot; val cashPart = splitCash; val open = cartOpen
         clearCart()
         Feedback.bar(this, getString(R.string.cart_cleared), getString(R.string.btn_undo)) {
             lines.forEachIndexed { i, l -> l.qty = qtys[i]; cart[l.key] = l }
-            approvals.addAll(keepApprovals)
+            approvals.addAll(keepApprovals); askAgain.addAll(keepAsk)
             billDay = day; discountPct = pct; discountFlat = flat; discountReason = why; remark = note
             customer.setText(name); payment = pay
             customerPhone.setText(phoneNo); kot = withKot; splitCash = cashPart; cartOpen = open
@@ -1110,15 +1277,9 @@ class MainActivity : ParchiActivity() {
 
     /** The order panel's rare actions. */
     private fun cartMore() {
-        AlertDialog.Builder(this)
-            .setItems(arrayOf(getString(R.string.cart_more_day), getString(R.string.cart_more_freebie), getString(R.string.cart_more_make_free))) { _, which ->
-                when (which) {
-                    0 -> pickBillDay()
-                    1 -> pickFreebie()
-                    2 -> makeFree()
-                }
-            }
-            .show()
+        val actions = listOf(R.string.cart_more_hold to ::holdOrder, R.string.cart_more_day to ::pickBillDay,
+            R.string.cart_more_freebie to ::pickFreebie, R.string.cart_more_make_free to ::makeFree)
+        AlertDialog.Builder(this).setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }.show()
     }
 
     // ── Add-ons and freebies ─────────────────────────────────────────
@@ -1217,7 +1378,21 @@ class MainActivity : ParchiActivity() {
             .show()
     }
 
-    /** A long press on a line: pick an add-on from the menu's add-on categories; it goes in just below, for that item. */
+    /** The lines an add-on can go with: not another add-on. */
+    private fun addOnLines(): List<CartLine> = cart.values.filter { !it.key.startsWith("addon:") }
+
+    /** The button under the lines: which item it is for, asked only when there are several, the last added first. */
+    private fun pickAddOnLine() {
+        val lines = addOnLines().reversed()
+        if (lines.size <= 1) { lines.firstOrNull()?.let(::addOnFor); return }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.addon_pick_line)
+            .setItems(lines.map { "${it.qty} × ${it.name}" }.toTypedArray()) { _, i -> addOnFor(lines[i]) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** That button, or a long press on a line: pick an add-on from the menu's add-on categories; it goes in just below, for that item. */
     private fun addOnFor(parent: CartLine) {
         if (parent.key.startsWith("addon:")) return
         val key = priceKey(channel, listing)
@@ -1448,6 +1623,7 @@ class MainActivity : ParchiActivity() {
     private fun clearCart() {
         cart.clear()
         approvals.clear()
+        askAgain.clear()
         billDay = null
         discountPct = null
         discountFlat = 0.0
@@ -1472,6 +1648,11 @@ class MainActivity : ParchiActivity() {
     /** `printSlips = false` records the sale and skips both slips; Sales can print it later. */
     private fun charge(printSlips: Boolean, split: Map<String, Double>? = null) {
         if (cart.isEmpty()) return
+        // Kept or held without its PIN: whoever allowed it says so again, for this bill.
+        askAgain.firstOrNull { it != Rules.BACK_DATE || billDay != null }?.let { action ->
+            Manager.approve(this, action) { approval -> approval?.let(approvals::add); askAgain.remove(action); charge(printSlips, split) }
+            return
+        }
         if (inTable) { sendRound(); return }
         val name = customer.text.toString().trim()
         val ch = channel
@@ -1696,6 +1877,8 @@ class MainActivity : ParchiActivity() {
         private const val ROW_DP = 48
         /** Less height than this for menu and order together: the keyboard is up. */
         private const val TIGHT_DP = 400
+        /** Approvals given on orders now on hold, by the order's id; gone when the app is, and then asked for again. */
+        private val givenFor = HashMap<String, List<Manager.Approval>>()
         private const val SYNC_EVERY_MS = 5 * 60 * 1000L
         /** Midnight of a past day to bill, from Sales' "add a missed bill". */
         const val EXTRA_BILL_DAY = "billDay"

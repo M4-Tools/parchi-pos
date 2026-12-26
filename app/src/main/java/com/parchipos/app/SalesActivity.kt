@@ -366,11 +366,12 @@ class SalesActivity : ParchiActivity() {
     /** Name and mobile number on a bill after it was rung up: a credit bill keeps its account's name. */
     private fun editCustomer(s: Sale) {
         val name = android.widget.EditText(this).apply {
-            hint = getString(R.string.hint_customer); setText(s.customer); isEnabled = !s.onCredit
+            setText(s.customer); isEnabled = !s.onCredit
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
         }
-        val phone = android.widget.EditText(this).apply { hint = getString(R.string.hint_customer_phone); setText(s.customerPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0); addView(phone); addView(name) }
+        val phone = android.widget.EditText(this).apply { setText(s.customerPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
+            Ui.addField(this, getString(R.string.hint_customer_phone), phone); Ui.addField(this, getString(R.string.hint_customer), name) }
         val d = AlertDialog.Builder(this).setTitle(getString(R.string.customer_title, s.label)).setView(box)
             .setPositiveButton(R.string.btn_save, null).setNegativeButton(android.R.string.cancel, null).create()
         d.show()

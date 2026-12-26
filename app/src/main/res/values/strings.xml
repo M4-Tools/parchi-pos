@@ -8,7 +8,7 @@
     <string name="all">All</string>
     <string name="empty_menu">No items yet.\nAdd what you sell, then tap to bill.</string>
     <string name="btn_add_items">Add items</string>
-    <string name="hint_customer">Customer name (optional)</string>
+    <string name="hint_customer">Customer name</string>
     <string name="pay_cash">Cash</string>
     <string name="pay_upi">UPI</string>
     <string name="btn_clear">Clear</string>
@@ -89,16 +89,16 @@
     <string name="change_date">Change date</string>
     <string name="not_synced">↑ not synced</string>
     <string name="sync_letter">This device prints tokens as %1$s1, %1$s2, …</string>
-    <string name="label_sync">Cloud sync · IceCreamOS</string>
+    <string name="label_sync">Cloud sync · office system</string>
     <string name="label_sync_key">This device\'s key</string>
-    <string name="hint_sync_key">pchk_… from IceCreamOS → Settings → Parchi POS</string>
+    <string name="hint_sync_key">pchk_… from the office system → Settings → Parchi POS</string>
     <string name="label_sync_server">Server</string>
     <string name="btn_sync_now">Sync now</string>
-    <string name="sync_off">Off. In IceCreamOS, open Settings → Parchi POS, add this phone, and paste its key here. Every bill on this phone, old ones included, is then sent.</string>
+    <string name="sync_off">Off. In the office system, open Settings → Parchi POS, add this phone, and paste its key here. Every bill on this phone, old ones included, is then sent.</string>
     <string name="sync_waiting">%1$d of %2$d bills waiting to send</string>
     <string name="sync_last">Last sync %1$s</string>
     <string name="sync_error">Last try failed: %1$s</string>
-    <string name="sync_server">In IceCreamOS (%1$s): %2$s</string>
+    <string name="sync_server">In the office system (%1$s): %2$s</string>
     <string name="sync_started">Syncing…</string>
     <string name="change_payment">Change payment to %1$s</string>
     <string name="payment_changed">Token %1$s is now %2$s</string>
@@ -244,7 +244,7 @@
     <string name="btn_connect">Connect</string>
     <string name="connect_upload">This device\'s %1$d bills and %2$d dues payments (%3$s to %4$s) go up to the account. Bills it got from other devices stay here; those devices upload their own.</string>
     <string name="connect_nothing">This device has no bills yet: nothing to upload.</string>
-    <string name="connect_stops_icecreamos">IceCreamOS sync stops on this device once it is connected.</string>
+    <string name="connect_stops_icecreamos">Sync to the office system stops on this device once it is connected.</string>
     <string name="server_line">Server: %1$s (long-press to change)</string>
     <string name="title_server">Server</string>
     <string name="connecting">Connecting…</string>
@@ -351,7 +351,7 @@
     <string name="sold_out_toast">%1$s marked sold out on every device of the outlet</string>
     <string name="in_stock_toast">%1$s back on every device of the outlet</string>
     <string name="totals_hidden">Totals hidden · tap to unlock</string>
-    <string name="menu_from_cloud_locked">This menu is the account\'s, shared by every device. Owners and managers can edit it here after unlocking, or in the portal.</string>
+    <string name="menu_from_cloud_locked">This menu is the account\'s, shared by every device. Owners and managers can edit it: tap an item and enter a PIN, or use the portal.</string>
     <string name="btn_unlock_to_edit">Unlock to edit</string>
     <string name="menu_unlocked">Editing as %1$s. Changes go to every device of the account.</string>
     <string name="btn_sold_out_toggle">Sold out</string>
@@ -556,7 +556,7 @@
     <string name="jump_printers">Printers</string>
     <string name="jump_bill">Bill</string>
     <string name="jump_cloud">Parchi Cloud</string>
-    <string name="jump_sync">IceCreamOS</string>
+    <string name="jump_sync">Office sync</string>
     <string name="jump_log">Print log</string>
 
     <!-- Order type: dine-in or takeaway, so the BOM adds packing for takeaway and delivery -->
@@ -573,7 +573,7 @@
     <!-- Wastage -->
     <string name="section_wastage">WASTAGE</string>
     <string name="btn_add_wastage">+ Record wastage</string>
-    <string name="wastage_none">Nothing thrown away on this day. Record spoiled, burnt or damaged food and stock here; IceCreamOS costs it from the BOM.</string>
+    <string name="wastage_none">Nothing thrown away on this day. Record spoiled, burnt or damaged food and stock here; its cost comes from the recipes.</string>
     <string name="wastage_title">Record wastage</string>
     <string name="wastage_what">What was thrown away</string>
     <string name="wastage_what_hint">A dish from the menu, or a material like Milk</string>
@@ -694,7 +694,7 @@
     <string name="hint_single_price">₹ price</string>
     <string name="hint_size_first">e.g. Half</string>
     <string name="hint_size_next">e.g. Full</string>
-    <string name="add_sizes">+ Sizes or flavours (Half / Full…)</string>
+    <string name="add_sizes">+ Sizes (Half / Full, Mango / Kesar…)</string>
     <string name="add_size">+ Add a size</string>
     <string name="remove_size">Remove this size</string>
     <string name="size_n">Size %1$d</string>
@@ -745,7 +745,7 @@
     <string name="make_free_title">Which item is free?</string>
     <string name="make_free_confirm">Why is %1$s free?</string>
     <string name="make_free_ok">Make free</string>
-    <string name="no_addons">No add-ons yet. Put them in a menu category named Add-ons.</string>
+    <string name="no_addons">No add-ons yet. Add them in Menu, with + Add-on.</string>
     <string name="addon_title">Add-on for %1$s</string>
     <string name="addon_for">for %1$s</string>
 
@@ -778,7 +778,7 @@
     <string name="logo_saved">Logo saved. It prints at the top of every bill.</string>
     <string name="logo_failed">Could not read that picture.</string>
     <string name="logo_hint">A clear black-and-white logo prints best. Only the owner can change it.</string>
-    <string name="label_print_qr_orders">Print QR orders on this phone (guest orders from the table QR, accepted in OmniPOS)</string>
+    <string name="label_print_qr_orders">Print QR orders on this phone (guest orders from the table QR, once accepted)</string>
     <string name="qr_kot_printed">QR order: %1$s round %2$d sent to the kitchen</string>
     <string name="qr_kot_failed">QR order for %1$s did not print: %2$s. Open the table and tap Print KOT.</string>
 
@@ -850,7 +850,7 @@
     <string name="purchase_title">Purchase · %1$s</string>
     <string name="purchase_saved">Added %1$s %2$s of %3$s</string>
     <string name="stock_new_item">New stock item</string>
-    <string name="stock_uses_heading">Older direct links to menu items (Recipes (BOM) is the place for new ones):</string>
+    <string name="stock_uses_heading">Older direct links to menu items (Recipes is the place for new ones):</string>
     <string name="stock_uses_none">None yet. Without one, sales don\'t come off this item.</string>
     <string name="stock_add_use">+ Menu item that uses it</string>
     <string name="stock_item_off">Stop counting</string>
@@ -861,8 +861,8 @@
     <string name="stock_any_size">Any size</string>
 
     <!-- BOM: recipes and production batches -->
-    <string name="title_recipes">Recipes (BOM)</string>
-    <string name="btn_recipes">Recipes (BOM)</string>
+    <string name="title_recipes">Recipes</string>
+    <string name="btn_recipes">Recipes</string>
     <string name="btn_production">+ Production batch</string>
     <string name="recipes_intro">What one sale of each dish takes from stock: every bill then takes it off by itself. Production recipes make semi-finished items (batter, gravy, dough) in batches.</string>
     <string name="btn_import_recipes">Import recipes</string>
@@ -892,7 +892,7 @@
     <string name="btn_paste">Paste</string>
     <string name="recipes_import_help">A CSV with one ingredient a row:\nrecipe_for, size, yield, ingredient, qty, unit, loss_pct\n\nrecipe_for is a dish (with its size, or blank for any size) or a semi-finished item made in batches. A new ingredient name becomes a stock item. Export recipes gives the same sheet to edit.</string>
     <string name="recipes_imported">%1$d recipes saved, %2$d new stock items.</string>
-    <string name="production_none">No production recipe yet. Add a semi-finished item and its recipe under Recipes (BOM).</string>
+    <string name="production_none">No production recipe yet. Add a semi-finished item and its recipe under Recipes.</string>
     <string name="production_pick">What was made?</string>
     <string name="production_title">%1$s · %2$s</string>
     <string name="hint_batches">How many batches</string>
@@ -1073,7 +1073,6 @@
     <string name="title_suppliers">Suppliers</string>
     <string name="supplier_new">New supplier</string>
     <string name="suppliers_none">No suppliers yet. A purchase entry with a supplier\'s name adds them, or tap + New supplier.</string>
-    <string name="suppliers_total">%1$s owed to %2$d suppliers</string>
     <string name="supplier_owed">owed %1$s</string>
     <string name="supplier_advance">paid ahead %1$s</string>
     <string name="supplier_settled">settled</string>
@@ -1126,4 +1125,25 @@
     <string name="rep_dl_till_hint">Each day: opening cash, cash in and out, expected, counted, difference</string>
     <string name="rep_dl_suppliers">Supplier balances</string>
     <string name="rep_dl_suppliers_hint">What is owed to each supplier</string>
+
+    <!-- Shared pieces (Ui) -->
+    <string name="btn_back">Back</string>
+    <string name="remove_named">Remove %1$s</string>
+    <string name="day_before">Day before</string>
+    <string name="day_after">Day after</string>
+    <string name="label_disc_amount">Discount (₹50 or 10%%)</string>
+
+    <!-- Menu: editing an item, and add-ons -->
+    <string name="btn_edit">Edit</string>
+    <string name="edit_named">Edit %1$s</string>
+    <string name="btn_add_addon">+ Add-on</string>
+    <string name="addon_category">Add-ons</string>
+    <string name="addon_pick_line">Add-on for which item?</string>
+    <string name="menu_no_pin">No owner or manager has a PIN here yet. Set one in the portal, or edit the menu there.</string>
+
+    <!-- Orders put on hold -->
+    <string name="cart_more_hold">Hold this order</string>
+    <string name="held_title">Orders on hold</string>
+    <string name="held_toast">On hold: %1$s</string>
+    <string name="order_kept">Your order was kept: %1$s</string>
 </resources>

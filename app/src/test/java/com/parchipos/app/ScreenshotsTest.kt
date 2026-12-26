@@ -253,7 +253,7 @@ class ScreenshotsTest {
         val sales = Robolectric.buildActivity(SalesActivity::class.java).setup().get()
         shot("${prefix}08-sales", sales)
         if (full) shotFull("${prefix}08b-sales-full", sales)
-        if (!full) return
+        if (!full) { newScreens(prefix); return }
         if (tap(sales.window.decorView, c.getString(R.string.btn_add_expense))) latestDialog()?.let { d -> shot("${prefix}08c-expense", d); d.dismiss(); idle() }
         if (tap(sales.window.decorView, c.getString(R.string.btn_add_wastage))) latestDialog()?.let { d -> shot("${prefix}08d-wastage", d); d.dismiss(); idle() }
         val dues = Robolectric.buildActivity(LedgerActivity::class.java).setup().get()
@@ -276,6 +276,47 @@ class ScreenshotsTest {
         Store.saveRecord(c, Store.Rec("staff", "usr_1", JSONObject().put("name", "Asha").put("role", "owner").put("active", true)
             .put("outletIds", JSONArray()).put("pinSalt", "00").put("pinVerifier", "00"), seq = 1))
         shotFull("${prefix}12b-cloud-choices", Robolectric.buildActivity(CloudActivity::class.java).setup().get())
+        newScreens(prefix)
+    }
+
+    /** Stock, Materials, Recipes, Suppliers, Reports, Customers and Kitchen, with a little in each. */
+    private fun newScreens(prefix: String) {
+        val today = Bom.dayOf(System.currentTimeMillis())
+        val milk = Stock.saveItem(c, null, "Milk", "ltr", emptyList(), reorder = 10.0, category = "Dairy", packs = listOf(Stock.Pack("Crate", 12.0)))
+        val maida = Stock.saveItem(c, null, "Maida", "kg", emptyList(), category = "Dry goods")
+        val batter = Stock.saveItem(c, null, "Waffle batter", "kg", emptyList(), kind = Stock.SEMI, category = "Semi-finished")
+        Stock.addPurchase(c, today, milk.id, 8.0, 480.0, "Amul Dairy", "")
+        Stock.addPurchase(c, today, maida.id, 10.0, 400.0, "", "")
+        Bom.saveRecipe(c, Bom.Recipe("", Bom.STOCK, null, null, batter.id, "Waffle batter", 2.0, listOf(Bom.Line(maida.id, 1.0, "kg"), Bom.Line(milk.id, 1000.0, "ml", 5.0))))
+        Suppliers.saveSupplier(c, Suppliers.Supplier("", "Amul Dairy", "9000000001", "", "", 1200.0, true, ""))
+        for (k in 1..6) Sales.record(c, Sale(id = "kds$k", uid = "kds$k", token = 40 + k, time = System.currentTimeMillis() - k * 4 * 60_000L, payment = "CASH", customer = "Ravi", customerPhone = "9000000001",
+            lines = (1..(1 + k % 3)).map { SaleLine(listOf("Triple Chocolate Waffle (Mini)", "Rajwadi Kulfi Shake", "Paneer Steam Momos (Full)")[it % 3], 100.0, it) }, kot = true, remark = if (k == 2) "less spicy" else ""))
+        shot("${prefix}13-kitchen", Robolectric.buildActivity(KitchenActivity::class.java).setup().get())
+        val stock = Robolectric.buildActivity(StockActivity::class.java).setup().get()
+        shot("${prefix}14-stock", stock)
+        if (tap(stock.window.decorView, c.getString(R.string.btn_purchase))) latestDialog()?.let { d -> shot("${prefix}14b-purchase", d); d.dismiss(); idle() }
+        val materials = Robolectric.buildActivity(MaterialsActivity::class.java).setup().get()
+        shot("${prefix}15-materials", materials)
+        if (tap(materials.window.decorView, "Milk")) latestDialog()?.let { d -> shot("${prefix}15b-material", d); d.dismiss(); idle() }
+        val recipes = Robolectric.buildActivity(RecipesActivity::class.java).setup().get()
+        shot("${prefix}16-recipes", recipes)
+        if (tap(recipes.window.decorView, "Waffle batter")) latestDialog()?.let { d -> shot("${prefix}16b-recipe", d); d.dismiss(); idle() }
+        shot("${prefix}17-suppliers", Robolectric.buildActivity(SuppliersActivity::class.java).setup().get())
+        val reports = Robolectric.buildActivity(ReportsActivity::class.java).setup().get()
+        repeat(10) { idle() }
+        shot("${prefix}18-reports", reports)
+        shot("${prefix}19-customers", Robolectric.buildActivity(CustomersActivity::class.java).setup().get())
+        SplitPay.ask(reports, 480.0) {}
+        latestDialog()?.let { d -> shot("${prefix}20-split", d); d.dismiss(); idle() }
+        HeldOrders.saveCurrent(c, null) // the table round left open above
+        // An order on hold, another with an add-on to offer.
+        Menu.upsert(c, MenuItem(Menu.newId(), "Extra cheese", 20.0, "Add-ons"))
+        val till = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        repeat(2) { items.first { it.variant == null }.let { tap(till.window.decorView, it.name) } }
+        if (tap(till.window.decorView, c.getString(R.string.cart_open)) || till.findViewById<View>(R.id.cartLines).isShown) shot("${prefix}21-till-addon", till)
+        till.findViewById<View>(R.id.btnCartMore).performClick(); idle()
+        (latestDialog() as? android.app.AlertDialog)?.let { shadowOf(it).clickOnItem(0); idle() }
+        shot("${prefix}22-till-held", till)
     }
 
     /**

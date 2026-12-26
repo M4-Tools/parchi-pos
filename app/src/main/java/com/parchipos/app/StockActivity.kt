@@ -39,18 +39,13 @@ class StockActivity : ParchiActivity() {
         intent.getStringExtra(EXTRA_DAY)?.let { k -> runCatching { KEY.parse(k) }.getOrNull()?.let { day.time = it } }
         val pad = resources.getDimensionPixelSize(R.dimen.side_padding)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)) }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(pad, dp(12), pad, dp(4)) }
-        header.addView(TextView(this).apply {
-            text = getString(R.string.title_stock)
-            textSize = 26f
-            typeface = Fonts.display(this@StockActivity)
-            setTextColor(getColor(R.color.ink))
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(topButton("‹") { day.add(Calendar.DAY_OF_YEAR, -1); render() })
-        dayLabel = TextView(this).apply { Type.size(this, Type.Role.TITLE); setTextColor(getColor(R.color.ink)); setPadding(dp(8), 0, dp(8), 0) }
-        header.addView(dayLabel)
-        header.addView(topButton("›") { if (!isToday()) { day.add(Calendar.DAY_OF_YEAR, 1); render() } })
-        root.addView(header)
+        // The day keeps its arrows either side, in its own row if the title leaves too little room.
+        val days = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        days.addView(dayButton("‹", R.string.day_before) { day.add(Calendar.DAY_OF_YEAR, -1); render() })
+        dayLabel = TextView(this).apply { Type.size(this, Type.Role.TITLE); setTextColor(getColor(R.color.ink)); setPadding(dp(8), 0, dp(8), 0); gravity = Gravity.CENTER; maxLines = 1 }
+        days.addView(dayLabel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        days.addView(dayButton("›", R.string.day_after) { if (!isToday()) { day.add(Calendar.DAY_OF_YEAR, 1); render() } })
+        root.addView(Ui.header(this, getString(R.string.title_stock), days).apply { setPadding(pad, dp(12), pad, dp(4)) })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, 0, pad, dp(24)) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
@@ -137,14 +132,9 @@ class StockActivity : ParchiActivity() {
             for (b in made.sortedByDescending { it.time }) body.addView(batchRow(b, names))
         }
 
-        body.addView(Button(this).apply {
-            text = getString(R.string.btn_export_stock)
-            isAllCaps = false
-            Type.size(this, Type.Role.BODY)
-            setTextColor(getColor(R.color.ink))
-            setBackgroundResource(R.drawable.btn_secondary)
-            setOnClickListener { export(Stock.toCsv(dayKey, rows), "stock-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(day.time)}.csv") }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(18) })
+        body.addView(Ui.button(this, getString(R.string.btn_export_stock)) {
+            export(Stock.toCsv(dayKey, rows), "stock-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(day.time)}.csv")
+        }, Ui.fullWidth(this, top = 18))
     }
 
     /**
@@ -234,7 +224,7 @@ class StockActivity : ParchiActivity() {
     }
 
     /**
-     * A production batch (OmniPOS's ProductionBatch): pick what was made, how many
+     * A production batch: pick what was made, how many
      * batches, and how much good output came out; spoiled output is noted, never stocked.
      */
     private fun produce() {
@@ -422,16 +412,13 @@ class StockActivity : ParchiActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
         }
         val billNo = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }
-        val pay = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val pay = FlowRow(this, dp(6))
         fun showPay() {
             pay.removeAllViews()
-            (listOf<String?>(null) + Suppliers.MODES).forEachIndexed { k, m -> pay.addView(Button(this).apply {
-                val on = m == paidBy
-                text = (if (on) "✓ " else "") + (m?.let { Suppliers.modeName(it).replaceFirstChar { c -> c.uppercase() } } ?: getString(R.string.purchase_on_credit))
-                isAllCaps = false; Type.size(this, Type.Role.LABEL); minHeight = 0; minimumHeight = 0; setPadding(dp(4), 0, dp(4), 0)
-                setBackgroundResource(if (on) R.drawable.btn_primary else R.drawable.btn_secondary); setTextColor(getColor(if (on) R.color.on_accent else R.color.ink))
-                setOnClickListener { paidBy = m; showPay() }
-            }, LinearLayout.LayoutParams(0, dp(40), if (m == null) 1.4f else 1f).apply { if (k > 0) marginStart = dp(4) }) }
+            (listOf<String?>(null) + Suppliers.MODES).forEach { m ->
+                val label = m?.let { Suppliers.modeName(it).replaceFirstChar { c -> c.uppercase() } } ?: getString(R.string.purchase_on_credit)
+                pay.addView(Ui.button(this, (if (m == paidBy) "✓ " else "") + label, primary = m == paidBy) { paidBy = m; showPay() }, FlowRow.Params(grow = true))
+            }
         }
         showPay()
         val note = EditText(this)
@@ -514,19 +501,8 @@ class StockActivity : ParchiActivity() {
     // ── views ───────────────────────────────────────────────────────────
 
     private fun buttonRow(vararg buttons: Pair<String, () -> Unit>): View {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-        buttons.forEachIndexed { i, (label, go) ->
-            row.addView(Button(this).apply {
-                text = label
-                isAllCaps = false
-                Type.size(this, Type.Role.BODY)
-                maxLines = 2
-                setTextColor(getColor(R.color.ink))
-                setBackgroundResource(R.drawable.btn_secondary)
-                setOnClickListener { go() }
-            }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { if (i > 0) marginStart = dp(8) })
-        }
-        return row
+        return Ui.row(this, *buttons.map { (label, go) -> Ui.button(this, label, minDp = 52, onClick = go) }.toTypedArray())
+            .apply { layoutParams = Ui.fullWidth(this@StockActivity, top = 8) }
     }
 
     private fun heading(t: String) = TextView(this, null, 0, R.style.GridHeading).apply { text = t; setPadding(0, dp(18), 0, dp(2)) }
@@ -540,22 +516,16 @@ class StockActivity : ParchiActivity() {
 
     private fun pad(v: View) = LinearLayout(this).apply { setPadding(dp(24), dp(8), dp(24), 0); addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
 
-    private fun topButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        isAllCaps = false
-        Type.size(this, Type.Role.TITLE)
-        minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
-        setTextColor(getColor(R.color.ink))
-        setBackgroundResource(R.drawable.btn_secondary)
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(dp(44), dp(40))
+    private fun dayButton(label: String, says: Int, onClick: () -> Unit) = Ui.button(this, label, role = Type.Role.TITLE, onClick = onClick).apply {
+        contentDescription = getString(says)
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
     }
 
     private fun isToday(): Boolean = dayKey == KEY.format(Date())
 
     private fun shortDay(key: String): String = runCatching { SimpleDateFormat("d MMM", Locale.getDefault()).format(KEY.parse(key)!!) }.getOrDefault(key)
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     companion object {
         const val EXTRA_DAY = "day"

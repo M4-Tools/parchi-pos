@@ -7,7 +7,6 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -30,15 +29,11 @@ class SuppliersActivity : ParchiActivity() {
         super.onCreate(savedInstanceState)
         val pad = resources.getDimensionPixelSize(R.dimen.side_padding)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)); setPadding(pad, dp(12), pad, 0) }
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(TextView(this).apply { text = getString(R.string.title_suppliers); textSize = 26f; typeface = Fonts.display(this@SuppliersActivity); setTextColor(getColor(R.color.ink)) },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(button("+ " + getString(R.string.supplier_new)) { edit(null) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
-        root.addView(head)
+        root.addView(Ui.header(this, getString(R.string.title_suppliers), Ui.button(this, "+ " + getString(R.string.supplier_new)) { edit(null) }))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(button(getString(R.string.btn_export_supplier_balances)) { export(Suppliers.balancesCsv(this), "supplier-balances.csv") },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(6); bottomMargin = dp(12) })
+        root.addView(Ui.button(this, getString(R.string.btn_export_supplier_balances)) { export(Suppliers.balancesCsv(this), "supplier-balances.csv") },
+            Ui.fullWidth(this, top = 6, bottom = 12))
         setContentView(root)
     }
 
@@ -52,7 +47,7 @@ class SuppliersActivity : ParchiActivity() {
         val bal = Suppliers.balances(this)
         val all = Suppliers.all(this)
         val owed = all.sumOf { maxOf(0.0, bal[it.id] ?: 0.0) }
-        list.addView(text(if (all.isEmpty()) getString(R.string.suppliers_none) else getString(R.string.suppliers_total, MainActivity.rs(Math.round(owed * 100) / 100.0), all.size),
+        list.addView(text(if (all.isEmpty()) getString(R.string.suppliers_none) else resources.getQuantityString(R.plurals.suppliers_total, all.size, MainActivity.rs(Math.round(owed * 100) / 100.0), all.size),
             Type.Role.BODY, if (owed > 0) R.color.danger else R.color.ink_soft, bold = owed > 0).apply { setPadding(0, dp(10), 0, 0) })
         for (s in all.sortedByDescending { bal[it.id] ?: 0.0 }) {
             val b = bal[s.id] ?: 0.0
@@ -115,15 +110,11 @@ class SuppliersActivity : ParchiActivity() {
     private fun pay(s: Suppliers.Supplier, owed: Double) {
         var mode = Suppliers.CASH
         val amount = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; if (owed > 0) setText(Sales.money(owed).removeSuffix(".00")); selectAll() }
-        val note = EditText(this).apply { hint = getString(R.string.hint_note_optional) }
-        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val note = EditText(this)
+        val modes = FlowRow(this, dp(6))
         fun showModes() {
             modes.removeAllViews()
-            Suppliers.MODES.forEachIndexed { i, m -> modes.addView(Button(this).apply {
-                text = (if (m == mode) "✓ " else "") + Suppliers.modeName(m).replaceFirstChar { it.uppercase() }; isAllCaps = false
-                setBackgroundResource(if (m == mode) R.drawable.btn_primary else R.drawable.btn_secondary); setTextColor(getColor(if (m == mode) R.color.on_accent else R.color.ink))
-                setOnClickListener { mode = m; showModes() }
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (i > 0) marginStart = dp(6) }) }
+            Suppliers.MODES.forEach { m -> modes.addView(Ui.button(this, (if (m == mode) "✓ " else "") + Suppliers.modeName(m).replaceFirstChar { it.uppercase() }, primary = m == mode) { mode = m; showModes() }, FlowRow.Params(grow = true)) }
         }
         showModes()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0)
@@ -155,6 +146,7 @@ class SuppliersActivity : ParchiActivity() {
         if (s != null) b.setNeutralButton(if (s.active) R.string.supplier_off else R.string.stock_item_on) { _, _ -> Suppliers.saveSupplier(this, s.copy(active = !s.active)); render() }
         val d = b.create()
         d.show()
+        if (s?.active == true) Ui.danger(d)
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val n = name.text.toString().trim()
             if (n.isEmpty()) { name.error = getString(R.string.label_supplier_name); return@setOnClickListener }
@@ -188,12 +180,7 @@ class SuppliersActivity : ParchiActivity() {
         text = t; Type.size(this, role); setTextColor(getColor(colour)); if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; Type.size(this, Type.Role.BODY); setPadding(dp(12), 0, dp(12), 0)
-        setTextColor(getColor(R.color.ink)); setBackgroundResource(R.drawable.btn_secondary); setOnClickListener { onClick() }
-    }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     companion object {
         private const val REQ_EXPORT = 71

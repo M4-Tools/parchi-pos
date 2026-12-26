@@ -33,12 +33,7 @@ class CustomersActivity : ParchiActivity() {
         super.onCreate(savedInstanceState)
         val pad = resources.getDimensionPixelSize(R.dimen.side_padding)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(getColor(R.color.bg)); setPadding(pad, dp(12), pad, 0) }
-        root.addView(TextView(this).apply {
-            text = getString(R.string.title_customers)
-            textSize = 26f
-            typeface = Fonts.display(this@CustomersActivity)
-            setTextColor(getColor(R.color.ink))
-        })
+        root.addView(Ui.header(this, getString(R.string.title_customers)))
         search = EditText(this, null, 0, R.style.Field).apply {
             hint = getString(R.string.hint_search_customers)
             addTextChangedListener(object : TextWatcher {
@@ -50,14 +45,8 @@ class CustomersActivity : ParchiActivity() {
         root.addView(search, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(16)) }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        export = Button(this).apply {
-            text = getString(R.string.btn_export_customers)
-            isAllCaps = false
-            setTextColor(getColor(R.color.ink))
-            setBackgroundResource(R.drawable.btn_secondary)
-            setOnClickListener { Manager.forContacts(this@CustomersActivity) { export() } }
-        }
-        root.addView(export, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(12); topMargin = dp(6) })
+        export = Ui.button(this, getString(R.string.btn_export_customers)) { Manager.forContacts(this) { export() } }
+        root.addView(export, Ui.fullWidth(this, top = 6, bottom = 12))
         setContentView(root)
     }
 
@@ -132,7 +121,7 @@ class CustomersActivity : ParchiActivity() {
         }
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = Ui.dp(this, v)
 
     companion object {
         private const val REQ_EXPORT = 42

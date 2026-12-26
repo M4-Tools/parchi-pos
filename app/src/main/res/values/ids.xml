@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The way back in a header built in code (Ui.header). -->
+    <item name="btnBack" type="id" />
+</resources>
