@@ -756,11 +756,14 @@ Open that link on the phone and allow "install unknown apps" for your browser.
 ## Build
 
 No dependencies. CI (`.github/workflows/build.yml`) builds the APK on every
-push to `main`. A `v*` tag publishes a release:
+push to `main`. To publish a release:
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+1. Raise `versionName` and `versionCode` in `app/build.gradle.kts`, and say what
+   changed in `release-notes/v<version>.md`. Merge that to `main`.
+2. On GitHub, open **Actions → Publish release → Run workflow**. It makes the
+   tag, builds the APK and publishes it. It stops if that version is already out.
+
+Pushing the tag yourself does the same: `git tag v0.1.0 && git push origin v0.1.0`.
 
 Locally: JDK 17 and the Android SDK, then `./gradlew testDebugUnitTest assembleDebug`
 (the wrapper fetches the right Gradle). A pull request must also pass
