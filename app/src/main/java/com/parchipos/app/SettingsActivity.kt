@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
@@ -75,6 +76,30 @@ class SettingsActivity : ParchiActivity() {
         PrintLog.init(this)
         setContentView(R.layout.activity_settings)
 
+        findFields()
+        wireGst()
+        wireSync()
+        fillPrinters()
+        wireLogo()
+        fillShop()
+        wirePrinters()
+        findViewById<CheckBox>(R.id.saleSound).apply {
+            isChecked = Feedback.soundOn(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> Feedback.setSound(this@SettingsActivity, on) }
+        }
+        findViewById<LinearLayout>(R.id.tillCard).let { card ->
+            addCounterType(card)
+            // Swiggy and Zomato orders: an outlet on Parchi Cloud sets them in the portal; a device of its own, here.
+            if (!Cloud.connected(this)) listOf(Channels.SWIGGY, Channels.ZOMATO).forEach { addChannel(card, it) }
+            addPayouts(card)
+        }
+        findViewById<Button>(R.id.btnSave).setOnClickListener { if (save()) finish() }
+        findViewById<Button>(R.id.btnCopyLog).setOnClickListener { copyLog() }
+        findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener { checkForUpdate() }
+        findViewById<TextView>(R.id.versionText).text = getString(R.string.version_line, appVersion())
+    }
+
+    private fun findFields() {
         billKind = findViewById(R.id.billKind)
         printerIp = findViewById(R.id.printerIp)
         printerPort = findViewById(R.id.printerPort)
@@ -87,10 +112,6 @@ class SettingsActivity : ParchiActivity() {
         kitchenPaper = findViewById(R.id.kitchenPaper)
         smallPrint = findViewById(R.id.smallPrint)
         printBrand = findViewById(R.id.printBrand)
-        findViewById<CheckBox>(R.id.printQrOrders).apply {
-            isChecked = QrKot.enabled(this@SettingsActivity)
-            setOnCheckedChangeListener { _, on -> QrKot.setEnabled(this@SettingsActivity, on) }
-        }
         shopName = findViewById(R.id.shopName)
         address = findViewById(R.id.address)
         phone = findViewById(R.id.phone)
@@ -100,6 +121,13 @@ class SettingsActivity : ParchiActivity() {
         gstRate = findViewById(R.id.gstRate)
         sac = findViewById(R.id.sac)
         gstState = findViewById(R.id.gstState)
+        logView = findViewById(R.id.logView)
+        syncKey = findViewById(R.id.syncKey)
+        serverUrl = findViewById(R.id.serverUrl)
+        syncStatus = findViewById(R.id.syncStatus)
+    }
+
+    private fun wireGst() {
         gstState.setOnClickListener {
             val names = Prefs.STATE_CODES.keys.toList()
             AlertDialog.Builder(this).setTitle(R.string.label_gst_state)
@@ -113,10 +141,9 @@ class SettingsActivity : ParchiActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) = renderGst()
         })
-        logView = findViewById(R.id.logView)
-        syncKey = findViewById(R.id.syncKey)
-        serverUrl = findViewById(R.id.serverUrl)
-        syncStatus = findViewById(R.id.syncStatus)
+    }
+
+    private fun wireSync() {
         syncKey.setText(Prefs.syncKey(this))
         serverUrl.setText(Prefs.serverUrl(this))
         findViewById<Button>(R.id.btnSyncNow).setOnClickListener { syncNow() }
@@ -124,16 +151,22 @@ class SettingsActivity : ParchiActivity() {
             save(quiet = true)
             startActivity(android.content.Intent(this, CloudActivity::class.java))
         }
+    }
 
-        fillPrinters()
+    private fun wireLogo() {
         // The exact bitmap the bill prints, so there is no surprise at the printer.
         renderLogo()
         findViewById<Button>(R.id.btnLogoChange).setOnClickListener {
             asOwner { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), REQ_LOGO) }
         }
         findViewById<Button>(R.id.btnLogoDefault).setOnClickListener { asOwner { Logo.clear(this); renderLogo(); SyncEngine.kick(this) } }
-        fillShop()
+    }
 
+    private fun wirePrinters() {
+        findViewById<CheckBox>(R.id.printQrOrders).apply {
+            isChecked = QrKot.enabled(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on -> QrKot.setEnabled(this@SettingsActivity, on) }
+        }
         billKind.setOnCheckedChangeListener { _, id ->
             renderPrinters()
             if (id == R.id.billBt && !billBt.ready) pickBluetooth(forKitchen = false)
@@ -145,96 +178,60 @@ class SettingsActivity : ParchiActivity() {
         printParchi.setOnCheckedChangeListener { _, _ -> renderPrinters() }
         findViewById<Button>(R.id.billBtChoose).setOnClickListener { pickBluetooth(forKitchen = false) }
         findViewById<Button>(R.id.kitchenBtChoose).setOnClickListener { pickBluetooth(forKitchen = true) }
-
-        findViewById<Button>(R.id.btnSave).setOnClickListener { if (save()) finish() }
         findViewById<Button>(R.id.btnTest).setOnClickListener { testPrint(kitchen = false) }
         findViewById<Button>(R.id.btnFindPrinter).setOnClickListener { findPrinter(kitchen = false) }
         findViewById<Button>(R.id.btnFindKitchen).setOnClickListener { findPrinter(kitchen = true) }
-        findViewById<CheckBox>(R.id.saleSound).apply {
-            isChecked = Feedback.soundOn(this@SettingsActivity)
-            setOnCheckedChangeListener { _, on -> Feedback.setSound(this@SettingsActivity, on) }
-        }
-        // What a counter bill starts as; the cashier can switch it on each order.
-        findViewById<LinearLayout>(R.id.tillCard).apply {
-            addView(TextView(this@SettingsActivity).apply {
-                text = getString(R.string.counter_default_type)
-                Type.size(this, Type.Role.TITLE)
-                setTextColor(getColor(R.color.ink))
-                setPadding(0, dp(10), 0, dp(4))
-            })
-            val group = android.widget.RadioGroup(this@SettingsActivity).apply { orientation = android.widget.RadioGroup.HORIZONTAL }
-            listOf(OrderType.DINE_IN, OrderType.TAKEAWAY).forEach { t ->
-                group.addView(android.widget.RadioButton(this@SettingsActivity).apply {
-                    id = View.generateViewId()
-                    text = OrderType.label(this@SettingsActivity, t)
-                    Type.size(this, Type.Role.TITLE)
-                    setTextColor(getColor(R.color.ink))
-                    isChecked = OrderType.counterDefault(this@SettingsActivity) == t
-                    setOnCheckedChangeListener { _, on -> if (on) OrderType.setCounterDefault(this@SettingsActivity, t) }
-                }, android.widget.RadioGroup.LayoutParams(0, dp(48), 1f))
-            }
-            addView(group)
-            addView(TextView(this@SettingsActivity).apply {
-                text = getString(R.string.counter_default_type_hint)
-                Type.size(this, Type.Role.META)
-                setTextColor(getColor(R.color.ink_faint))
-                setPadding(0, 0, 0, dp(6))
-            })
-        }
-        // Swiggy and Zomato orders: an outlet on Parchi Cloud sets them in the portal; a device of its own, here.
-        if (!Cloud.connected(this)) {
-            val card = findViewById<LinearLayout>(R.id.tillCard)
-            for (ch in listOf(Channels.SWIGGY, Channels.ZOMATO)) {
-                val name = Channels.label(this, ch)
-                card.addView(CheckBox(this).apply {
-                    text = getString(R.string.take_channel, name)
-                    Type.size(this, Type.Role.TITLE)
-                    minHeight = dp(48)
-                    setTextColor(getColor(R.color.ink))
-                    isChecked = ch in Channels.available(this@SettingsActivity)
-                    setOnCheckedChangeListener { _, on ->
-                        val now = Channels.available(this@SettingsActivity)
-                        Channels.setLocal(this@SettingsActivity, if (on) now + ch else now - ch)
-                    }
-                })
-                card.addView(TextView(this).apply {
-                    text = getString(R.string.take_channel_hint, name)
-                    Type.size(this, Type.Role.META)
-                    setTextColor(getColor(R.color.ink_faint))
-                    setPadding(dp(32), 0, 0, dp(6))
-                })
-            }
-        }
-        // Swiggy / Zomato payout terms and the weekly reconciliation; a manager's, like the menu.
-        findViewById<LinearLayout>(R.id.tillCard).apply {
-            addView(Button(this@SettingsActivity).apply {
-                text = getString(R.string.btn_payouts)
-                isAllCaps = false
-                Type.size(this, Type.Role.TITLE)
-                setTextColor(getColor(R.color.ink))
-                setBackgroundResource(R.drawable.btn_secondary)
-                setOnClickListener {
-                    val go = { startActivity(Intent(this@SettingsActivity, PayoutsActivity::class.java)) }
-                    if (Cloud.connected(this@SettingsActivity)) Manager.unlock(this@SettingsActivity) { go() } else go()
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
-            addView(TextView(this@SettingsActivity).apply {
-                text = getString(R.string.btn_payouts_hint)
-                Type.size(this, Type.Role.META)
-                setTextColor(getColor(R.color.ink_faint))
-                setPadding(0, dp(4), 0, dp(6))
-            })
-        }
         findViewById<Button>(R.id.btnTestKitchen).setOnClickListener { testPrint(kitchen = true) }
-        findViewById<Button>(R.id.btnCopyLog).setOnClickListener {
-            try {
-                (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("print log", PrintLog.text()))
-                toast(getString(R.string.toast_log_copied))
-            } catch (_: Exception) { /* nothing useful to say */ }
+    }
+
+    /** What a counter bill starts as; the cashier can switch it on each order. */
+    private fun addCounterType(card: LinearLayout) {
+        card.addView(text(getString(R.string.counter_default_type), Type.Role.TITLE).apply { setPadding(0, dp(10), 0, dp(4)) })
+        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        listOf(OrderType.DINE_IN, OrderType.TAKEAWAY).forEach { t ->
+            group.addView(RadioButton(this).apply {
+                id = View.generateViewId()
+                text = OrderType.label(this@SettingsActivity, t)
+                Type.size(this, Type.Role.TITLE)
+                setTextColor(getColor(R.color.ink))
+                isChecked = OrderType.counterDefault(this@SettingsActivity) == t
+                setOnCheckedChangeListener { _, on -> if (on) OrderType.setCounterDefault(this@SettingsActivity, t) }
+            }, RadioGroup.LayoutParams(0, dp(48), 1f))
         }
-        findViewById<Button>(R.id.btnCheckUpdate).setOnClickListener { checkForUpdate() }
-        findViewById<TextView>(R.id.versionText).text = getString(R.string.version_line, appVersion())
+        card.addView(group)
+        card.addView(text(getString(R.string.counter_default_type_hint), Type.Role.META, R.color.ink_faint).apply { setPadding(0, 0, 0, dp(6)) })
+    }
+
+    private fun addChannel(card: LinearLayout, ch: String) {
+        val name = Channels.label(this, ch)
+        card.addView(CheckBox(this).apply {
+            text = getString(R.string.take_channel, name)
+            Type.size(this, Type.Role.TITLE)
+            minHeight = dp(48)
+            setTextColor(getColor(R.color.ink))
+            isChecked = ch in Channels.available(this@SettingsActivity)
+            setOnCheckedChangeListener { _, on ->
+                val now = Channels.available(this@SettingsActivity)
+                Channels.setLocal(this@SettingsActivity, if (on) now + ch else now - ch)
+            }
+        })
+        card.addView(text(getString(R.string.take_channel_hint, name), Type.Role.META, R.color.ink_faint).apply { setPadding(dp(32), 0, 0, dp(6)) })
+    }
+
+    /** Swiggy / Zomato payout terms and the weekly reconciliation; a manager's, like the menu. */
+    private fun addPayouts(card: LinearLayout) {
+        card.addView(Ui.button(this, getString(R.string.btn_payouts), role = Type.Role.TITLE) {
+            val go = { startActivity(Intent(this, PayoutsActivity::class.java)) }
+            if (Cloud.connected(this)) Manager.unlock(this) { go() } else go()
+        }, Ui.fullWidth(this, top = 10))
+        card.addView(text(getString(R.string.btn_payouts_hint), Type.Role.META, R.color.ink_faint).apply { setPadding(0, dp(4), 0, dp(6)) })
+    }
+
+    private fun copyLog() {
+        try {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("print log", PrintLog.text()))
+            toast(getString(R.string.toast_log_copied))
+        } catch (_: Exception) { /* nothing useful to say */ }
     }
 
     /**
