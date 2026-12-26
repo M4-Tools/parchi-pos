@@ -93,10 +93,17 @@ object Store {
         }
     }
 
-    /** Tests open a fresh app per test; this lets the next one start clean. */
-    internal fun closeForTests() = synchronized(this) {
-        helper?.close()
-        helper = null
+    /**
+     * Tests open a fresh app per test; this lets the next one start clean. A
+     * sync still running would open the last test's database again under it,
+     * so it is waited for (before the lock, which it may need to finish).
+     */
+    internal fun closeForTests() {
+        Thread.getAllStackTraces().keys.filter { it.name == "parchi-cloud-sync" && it != Thread.currentThread() }.forEach { it.join(20_000) }
+        synchronized(this) {
+            helper?.close()
+            helper = null
+        }
     }
 
     fun <T> tx(c: Context, block: (SQLiteDatabase) -> T): T {

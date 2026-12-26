@@ -115,41 +115,75 @@ class MenuEditor(
         d.show()
     }
 
-    private fun fail(v: EditText, message: Int): Boolean {
-        v.error = a.getString(message)
-        v.requestFocus()
-        return false
-    }
-
     // ── One item ──────────────────────────────────────────────────────
-
-    /** One size: its name (hidden while it is the only one) and its price. */
-    private class Size(val label: EditText, val price: EditText, val remove: TextView, val row: LinearLayout)
 
     /**
      * Add or edit an item: name, category (typed or tapped), its price or
      * sizes, and its price on each platform the outlet sells on. A new one
      * can start [inCategory].
      */
-    fun edit(existing: MenuItem?, inCategory: String = "") {
-        val platforms = Channels.available(a)
-        val form = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, dp(24), dp(8)) }
+    fun edit(existing: MenuItem?, inCategory: String = "") = ItemForm(existing, inCategory).show()
 
-        form.addView(heading(a.getString(R.string.label_item_name), top = 4))
-        val name = field("", number = false).apply { setText(existing?.name.orEmpty()) }
-        form.addView(name, LinearLayout.LayoutParams(match, dp(48)))
+    /** One size: its name (hidden while it is the only one) and its price. */
+    private class Size(val label: EditText, val price: EditText, val remove: TextView, val row: LinearLayout)
 
-        // Category: typed, or one tap on one the menu already has.
-        form.addView(heading(a.getString(R.string.label_item_category)))
-        val categories = Menu.categories(a)
-        val category = fieldLook(AutoCompleteTextView(a), number = false).apply {
-            hint = a.getString(R.string.hint_category)
-            threshold = 1
-            setAdapter(ArrayAdapter(a, android.R.layout.simple_dropdown_item_1line, categories))
-            setText(existing?.category ?: inCategory)
+    /** Something typed that can't be saved: the box is marked and the form stays open. */
+    private class Unreadable(val field: EditText, val why: Int) : Exception()
+
+    private inner class ItemForm(private val existing: MenuItem?, private val inCategory: String) {
+        private val platforms = Channels.available(a)
+        private val form = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, dp(24), dp(8)) }
+        private val name = field("", number = false).apply { setText(existing?.name.orEmpty()) }
+        private val category = fieldLook(AutoCompleteTextView(a), number = false)
+
+        private val sizes = ArrayList<Size>()
+        private val sizesBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        private val addLink = link("", ::addAnother)
+
+        /** The platforms' prices: a number box per size and platform; blank is the menu price. */
+        private val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        private val cells = HashMap<Pair<Size, String>, EditText>()
+        /** What the boxes hold while the grid is drawn again. */
+        private val cellText = HashMap<Pair<Size, String>, String>()
+        private val gridLabels = HashMap<Size, TextView>()
+        /** A platform's own sizes, typed as text. */
+        private val own = LinkedHashMap<String, EditText>()
+
+        fun show() {
+            form.addView(heading(a.getString(R.string.label_item_name), top = 4))
+            form.addView(name, LinearLayout.LayoutParams(match, dp(48)))
+            addCategory()
+            addPrices()
+            if (platforms.isNotEmpty()) addPlatforms()
+            paint()
+
+            val builder = dialog(a.getString(if (existing == null) R.string.btn_add_item else R.string.edit_item), form)
+                .setPositiveButton(R.string.btn_save, null)
+                .setNegativeButton(android.R.string.cancel, null)
+            if (existing != null) builder.setNeutralButton(R.string.btn_delete) { _, _ -> confirmDelete(existing) }
+            val d = builder.create()
+            showResizing(d, keyboard = true)
+            if (existing == null) name.requestFocus()
+            // Wired after show(), so a mistake keeps the dialog open with everything typed.
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try { save(d) } catch (e: Unreadable) { e.field.error = a.getString(e.why); e.field.requestFocus() }
+            }
         }
-        form.addView(category, LinearLayout.LayoutParams(match, dp(48)))
-        if (categories.isNotEmpty()) {
+
+        // The form, top to bottom.
+
+        /** Typed, or one tap on one the menu already has. */
+        private fun addCategory() {
+            form.addView(heading(a.getString(R.string.label_item_category)))
+            val categories = Menu.categories(a)
+            category.apply {
+                hint = a.getString(R.string.hint_category)
+                threshold = 1
+                setAdapter(ArrayAdapter(a, android.R.layout.simple_dropdown_item_1line, categories))
+                setText(existing?.category ?: inCategory)
+            }
+            form.addView(category, LinearLayout.LayoutParams(match, dp(48)))
+            if (categories.isEmpty()) return
             val chips = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
             val chipViews = categories.map { c ->
                 TextView(a).apply {
@@ -171,15 +205,17 @@ class MenuEditor(
             form.addView(HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
         }
 
-        // Price, or sizes: a row each, added and removed with a tap.
-        form.addView(heading(a.getString(R.string.label_item_price)))
-        val sizesBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        form.addView(sizesBox)
-        val sizes = ArrayList<Size>()
-        lateinit var paint: () -> Unit
-        lateinit var refreshGrid: () -> Unit
+        /** One price, or sizes: a row each, added and removed with a tap. */
+        private fun addPrices() {
+            form.addView(heading(a.getString(R.string.label_item_price)))
+            form.addView(sizesBox)
+            val variants = existing?.variants.orEmpty()
+            variants.forEach { addSize(it.label, Menu.plain(it.price)) }
+            if (variants.isEmpty()) addSize("", existing?.let { Menu.plain(it.price) }.orEmpty())
+            form.addView(addLink)
+        }
 
-        fun addSize(label: String, price: String): Size {
+        private fun addSize(label: String, price: String): Size {
             val r = row()
             val l = field(a.getString(if (sizes.isEmpty()) R.string.hint_size_first else R.string.hint_size_next), number = false).apply { setText(label) }
             val p = field("₹", number = true).apply { setText(price) }
@@ -201,42 +237,68 @@ class MenuEditor(
             sizesBox.addView(r)
             return s
         }
-        if (existing != null && existing.variants.isNotEmpty()) existing.variants.forEach { addSize(it.label, Menu.plain(it.price)) }
-        else addSize("", existing?.let { Menu.plain(it.price) }.orEmpty())
-        val addLink = link("") {
+
+        private fun addAnother() {
             val first = sizes.size == 1
             val s = addSize("", "")
             paint()
             (if (first) sizes.first().label else s.label).requestFocus()
         }
-        form.addView(addLink)
 
-        // The platforms: a number box per size and platform; blank is the menu price.
-        val grid = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        val cellText = HashMap<Pair<Size, String>, String>()
-        val cells = HashMap<Pair<Size, String>, EditText>()
-        val gridLabels = HashMap<Size, TextView>()
-        val own = LinkedHashMap<String, EditText>()
-        if (existing != null) for (ch in platforms) {
-            if (existing.variants.isEmpty()) existing.channelPrices[ch]?.let { cellText[sizes.first() to ch] = Menu.plain(it) }
-            else existing.variants.forEachIndexed { i, v -> v.channelPrices[ch]?.let { cellText[sizes[i] to ch] = Menu.plain(it) } }
+        private fun addPlatforms() {
+            for (ch in platforms) {
+                val variants = existing?.variants.orEmpty()
+                if (variants.isEmpty()) existing?.channelPrices?.get(ch)?.let { cellText[sizes.first() to ch] = Menu.plain(it) }
+                else variants.forEachIndexed { i, v -> v.channelPrices[ch]?.let { cellText[sizes[i] to ch] = Menu.plain(it) } }
+            }
+            form.addView(heading(a.getString(R.string.platform_grid_title)))
+            form.addView(Type.text(a, a.getString(R.string.platform_grid_help), Type.Role.META, R.color.ink_faint, lines = 3).apply { setPadding(0, 0, 0, dp(6)) })
+            form.addView(grid)
+            platforms.forEach { form.addView(ownSizesBox(it)) }
         }
-        fun ownSizes(ch: String) = own[ch]?.text?.toString()?.trim().orEmpty()
-        refreshGrid = {
-            val multi = sizes.size > 1
-            sizes.forEachIndexed { i, s ->
-                val price = s.price.text.toString().trim()
-                val top = if (multi) s.label.text.toString().trim().ifEmpty { a.getString(R.string.size_n, i + 1) } else a.getString(R.string.grid_menu)
-                gridLabels[s]?.text = twoLine(top, if (price.isEmpty()) "" else "₹$price")
-                for (ch in platforms) cells[s to ch]?.apply {
-                    val byOwn = ownSizes(ch).isNotEmpty()
-                    isEnabled = !byOwn
-                    alpha = if (byOwn) 0.35f else 1f
-                    hint = if (byOwn) "—" else price
-                }
+
+        /** A platform selling it in sizes of its own (4 pcs / 8 pcs): rare, so behind a link, typed as text. */
+        private fun ownSizesBox(ch: String): View {
+            val f = field(a.getString(R.string.own_sizes_hint), number = false).apply {
+                setText(existing?.channelVariants?.get(ch)?.joinToString(" / ") { "${it.label} ${Menu.plain(it.price)}" }.orEmpty())
+                inputType = InputType.TYPE_CLASS_TEXT
+            }
+            own[ch] = f
+            watch(f) { refreshGrid() }
+            val label = Type.text(a, a.getString(R.string.own_sizes_label, Channels.label(a, ch)), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(10), 0, dp(4)) }
+            val open = link(a.getString(R.string.own_sizes_link, Channels.label(a, ch))) {}
+            fun show(yes: Boolean) {
+                open.visibility = if (yes) View.GONE else View.VISIBLE
+                label.visibility = if (yes) View.VISIBLE else View.GONE
+                f.visibility = if (yes) View.VISIBLE else View.GONE
+            }
+            open.setOnClickListener { show(true); f.requestFocus() }
+            show(f.text.isNotEmpty())
+            return LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(open)
+                addView(label)
+                addView(f, LinearLayout.LayoutParams(match, dp(48)))
             }
         }
-        fun rebuildGrid() {
+
+        // Keeping it in step with what is typed.
+
+        /** After a size is added or taken off. */
+        private fun paint() {
+            val multi = sizes.size > 1
+            sizes.forEach { s ->
+                s.label.visibility = if (multi) View.VISIBLE else View.GONE
+                s.remove.visibility = if (multi) View.VISIBLE else View.GONE
+                s.price.layoutParams = if (multi) LinearLayout.LayoutParams(dp(96), dp(48)).apply { marginStart = dp(8) }
+                    else LinearLayout.LayoutParams(0, dp(48), 1f)
+                s.price.hint = if (multi) "₹" else a.getString(R.string.hint_single_price)
+            }
+            addLink.text = a.getString(if (multi) R.string.add_size else R.string.add_sizes)
+            if (platforms.isNotEmpty()) rebuildGrid()
+        }
+
+        private fun rebuildGrid() {
             cells.forEach { (k, v) -> cellText[k] = v.text.toString() }
             cells.clear(); gridLabels.clear(); grid.removeAllViews()
             val cellWidth = dp(if (platforms.size > 2) 64 else 76)
@@ -254,96 +316,62 @@ class MenuEditor(
             })
             refreshGrid()
         }
-        if (platforms.isNotEmpty()) {
-            form.addView(heading(a.getString(R.string.platform_grid_title)))
-            form.addView(Type.text(a, a.getString(R.string.platform_grid_help), Type.Role.META, R.color.ink_faint, lines = 3).apply { setPadding(0, 0, 0, dp(6)) })
-            form.addView(grid)
-            // A platform selling it in sizes of its own (4 pcs / 8 pcs): rare, so behind a link, typed as text.
-            for (ch in platforms) {
-                val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-                val f = field(a.getString(R.string.own_sizes_hint), number = false).apply {
-                    setText(existing?.channelVariants?.get(ch)?.joinToString(" / ") { "${it.label} ${Menu.plain(it.price)}" }.orEmpty())
-                    inputType = InputType.TYPE_CLASS_TEXT
-                }
-                own[ch] = f
-                watch(f) { refreshGrid() }
-                val label = Type.text(a, a.getString(R.string.own_sizes_label, Channels.label(a, ch)), Type.Role.META, R.color.ink_soft).apply { setPadding(0, dp(10), 0, dp(4)) }
-                val open = link(a.getString(R.string.own_sizes_link, Channels.label(a, ch))) {}
-                fun show(yes: Boolean) {
-                    open.visibility = if (yes) View.GONE else View.VISIBLE
-                    label.visibility = if (yes) View.VISIBLE else View.GONE
-                    f.visibility = if (yes) View.VISIBLE else View.GONE
-                }
-                open.setOnClickListener { show(true); f.requestFocus() }
-                show(f.text.isNotEmpty())
-                box.addView(open)
-                box.addView(label)
-                box.addView(f, LinearLayout.LayoutParams(match, dp(48)))
-                form.addView(box)
-            }
-        }
 
-        paint = {
+        /** The grid's names and the menu prices behind its blank boxes. */
+        private fun refreshGrid() {
             val multi = sizes.size > 1
-            sizes.forEach { s ->
-                s.label.visibility = if (multi) View.VISIBLE else View.GONE
-                s.remove.visibility = if (multi) View.VISIBLE else View.GONE
-                s.price.layoutParams = if (multi) LinearLayout.LayoutParams(dp(96), dp(48)).apply { marginStart = dp(8) }
-                    else LinearLayout.LayoutParams(0, dp(48), 1f)
-                s.price.hint = if (multi) "₹" else a.getString(R.string.hint_single_price)
+            sizes.forEachIndexed { i, s ->
+                val price = s.price.text.toString().trim()
+                val top = if (multi) s.label.text.toString().trim().ifEmpty { a.getString(R.string.size_n, i + 1) } else a.getString(R.string.grid_menu)
+                gridLabels[s]?.text = twoLine(top, if (price.isEmpty()) "" else "₹$price")
+                for (ch in platforms) cells[s to ch]?.apply {
+                    val byOwn = ownSizes(ch).isNotEmpty()
+                    isEnabled = !byOwn
+                    alpha = if (byOwn) 0.35f else 1f
+                    hint = if (byOwn) "—" else price
+                }
             }
-            addLink.text = a.getString(if (multi) R.string.add_size else R.string.add_sizes)
-            if (platforms.isNotEmpty()) rebuildGrid()
         }
-        paint()
 
-        val builder = dialog(a.getString(if (existing == null) R.string.btn_add_item else R.string.edit_item), form)
-            .setPositiveButton(R.string.btn_save, null)
-            .setNegativeButton(android.R.string.cancel, null)
-        if (existing != null) builder.setNeutralButton(R.string.btn_delete) { _, _ -> confirmDelete(existing) }
-        val d = builder.create()
-        showResizing(d, keyboard = true)
-        if (existing == null) name.requestFocus()
+        private fun ownSizes(ch: String) = own[ch]?.text?.toString()?.trim().orEmpty()
 
-        // Wired after show(), so a mistake keeps the dialog open with everything typed.
-        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val n = name.text.toString().trim()
-            if (n.isEmpty()) { fail(name, R.string.err_name); return@setOnClickListener }
+        // Reading and saving it.
+
+        private fun amount(f: EditText) = Menu.amount(f.text.toString()) ?: throw Unreadable(f, R.string.err_price)
+
+        /** The sizes, or none when there is one price. */
+        private fun readSizes(): List<Variant> {
             val variants = ArrayList<Variant>()
-            if (sizes.size > 1) {
-                for (s in sizes) {
-                    val label = s.label.text.toString().trim().replace(Regex("\\s+"), " ")
-                    val price = Menu.amount(s.price.text.toString())
-                    if (label.isEmpty()) { fail(s.label, R.string.err_size_name); return@setOnClickListener }
-                    if (variants.any { it.label.equals(label, ignoreCase = true) }) { fail(s.label, R.string.err_size_twice); return@setOnClickListener }
-                    if (price == null) { fail(s.price, R.string.err_price); return@setOnClickListener }
-                    variants += Variant(label, price)
-                }
+            if (sizes.size > 1) for (s in sizes) {
+                val label = s.label.text.toString().trim().replace(Regex("\\s+"), " ")
+                if (label.isEmpty()) throw Unreadable(s.label, R.string.err_size_name)
+                if (variants.any { it.label.equals(label, ignoreCase = true) }) throw Unreadable(s.label, R.string.err_size_twice)
+                variants += Variant(label, amount(s.price))
             }
-            val price = if (variants.isNotEmpty()) variants.first().price
-                else Menu.amount(sizes.first().price.text.toString()) ?: run { fail(sizes.first().price, R.string.err_price); return@setOnClickListener }
+            return variants
+        }
 
-            val prices = LinkedHashMap<String, Menu.PlatformPrice>()
-            for (ch in platforms) {
-                val typed = ownSizes(ch)
-                if (typed.isNotEmpty()) {
-                    prices[ch] = Menu.parsePlatformPrice(typed, variants) ?: run { fail(own.getValue(ch), R.string.err_own_sizes); return@setOnClickListener }
-                    continue
-                }
-                val byLabel = LinkedHashMap<String, Double>()
-                for ((i, s) in sizes.withIndex()) {
-                    val cell = cells[s to ch] ?: continue
-                    val t = cell.text.toString().trim()
-                    if (t.isEmpty()) continue
-                    val v = Menu.amount(t) ?: run { fail(cell, R.string.err_price); return@setOnClickListener }
-                    byLabel[if (variants.isEmpty()) "" else variants[i].label] = v
-                }
-                prices[ch] = when {
-                    byLabel.isEmpty() -> Menu.PlatformPrice.NONE
-                    variants.isEmpty() -> Menu.PlatformPrice(byLabel.getValue(""), emptyMap())
-                    else -> Menu.PlatformPrice(null, byLabel)
-                }
+        private fun readPlatform(ch: String, variants: List<Variant>): Menu.PlatformPrice {
+            val typed = ownSizes(ch)
+            if (typed.isNotEmpty()) return Menu.parsePlatformPrice(typed, variants) ?: throw Unreadable(own.getValue(ch), R.string.err_own_sizes)
+            val byLabel = LinkedHashMap<String, Double>()
+            sizes.forEachIndexed { i, s ->
+                val cell = cells[s to ch]?.takeIf { it.text.isNotBlank() } ?: return@forEachIndexed
+                byLabel[if (variants.isEmpty()) "" else variants[i].label] = amount(cell)
             }
+            return when {
+                byLabel.isEmpty() -> Menu.PlatformPrice.NONE
+                variants.isEmpty() -> Menu.PlatformPrice(byLabel.getValue(""), emptyMap())
+                else -> Menu.PlatformPrice(null, byLabel)
+            }
+        }
+
+        private fun save(d: AlertDialog) {
+            val n = name.text.toString().trim()
+            if (n.isEmpty()) throw Unreadable(name, R.string.err_name)
+            val variants = readSizes()
+            val price = variants.firstOrNull()?.price ?: amount(sizes.first().price)
+            val prices = platforms.associateWith { readPlatform(it, variants) }
             d.dismiss()
             // A changed price, at the counter or on a platform, is the owner's to make; a new item's first price isn't a change.
             val priceChanged = existing != null && (existing.price != price || existing.variants.map { it.label to it.price } != variants.map { it.label to it.price } ||
@@ -485,36 +513,7 @@ class MenuEditor(
         showResizing(d, keyboard = false)
         // Kept open: the pasted prices land in the boxes, to check before saving.
         d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            val input = EditText(a).apply {
-                hint = a.getString(R.string.paste_prices_hint)
-                minLines = 6
-                gravity = Gravity.TOP
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            }
-            AlertDialog.Builder(a)
-                .setTitle(R.string.btn_paste_prices)
-                .setView(LinearLayout(a).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input, LinearLayout.LayoutParams(match, wrap)) })
-                .setPositiveButton(R.string.btn_fill) { _, _ ->
-                    val byName = items.associateBy { nameKey(it.name) }
-                    var filled = 0
-                    val unknown = ArrayList<String>()
-                    for (raw in input.text.lines()) {
-                        val line = raw.trim()
-                        if (line.isEmpty() || line.startsWith("#")) continue
-                        val cut = line.indexOf('=').takeIf { it > 0 } ?: line.indexOf('\t').takeIf { it > 0 }
-                        if (cut == null) { unknown += line; continue }
-                        val item = byName[nameKey(line.substring(0, cut))]
-                        val p = item?.let { Menu.parsePlatformPrice(line.substring(cut + 1), it.variants) }
-                        if (item == null || p == null) { unknown += line.substring(0, cut).trim(); continue }
-                        lines.getValue(item.id).render(p)
-                        filled++
-                    }
-                    val msg = a.resources.getQuantityString(R.plurals.prices_filled, filled, filled) +
-                        if (unknown.isEmpty()) "" else "\n\n" + a.getString(R.string.prices_not_matched) + "\n" + unknown.joinToString("\n")
-                    AlertDialog.Builder(a).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            pastePrices(items, lines)
         }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val changed = LinkedHashMap<String, Menu.PlatformPrice>()
@@ -535,5 +534,42 @@ class MenuEditor(
             Toast.makeText(a, a.resources.getQuantityString(R.plurals.platform_prices_saved, changed.size, changed.size, accountLabel(account)), Toast.LENGTH_LONG).show()
             done()
         }
+    }
+
+    /** Asks for lines of "Item name = price" and fills the list's boxes from them. */
+    private fun pastePrices(items: List<MenuItem>, lines: Map<String, Line>) {
+        val input = EditText(a).apply {
+            hint = a.getString(R.string.paste_prices_hint)
+            minLines = 6
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        AlertDialog.Builder(a)
+            .setTitle(R.string.btn_paste_prices)
+            .setView(LinearLayout(a).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input, LinearLayout.LayoutParams(match, wrap)) })
+            .setPositiveButton(R.string.btn_fill) { _, _ -> fill(input.text.lines(), items, lines) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Fills what it can, and says which lines matched nothing. */
+    private fun fill(pasted: List<String>, items: List<MenuItem>, lines: Map<String, Line>) {
+        val byName = items.associateBy { nameKey(it.name) }
+        var filled = 0
+        val unknown = ArrayList<String>()
+        for (raw in pasted) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val cut = line.indexOf('=').takeIf { it > 0 } ?: line.indexOf('\t').takeIf { it > 0 }
+            if (cut == null) { unknown += line; continue }
+            val item = byName[nameKey(line.substring(0, cut))]
+            val p = item?.let { Menu.parsePlatformPrice(line.substring(cut + 1), it.variants) }
+            if (item == null || p == null) { unknown += line.substring(0, cut).trim(); continue }
+            lines.getValue(item.id).render(p)
+            filled++
+        }
+        val msg = a.resources.getQuantityString(R.plurals.prices_filled, filled, filled) +
+            if (unknown.isEmpty()) "" else "\n\n" + a.getString(R.string.prices_not_matched) + "\n" + unknown.joinToString("\n")
+        AlertDialog.Builder(a).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
     }
 }
