@@ -255,7 +255,7 @@ object SyncEngine {
     }
 
     /** Kinds the server takes from a device only with a manager's PIN (menu, header, rules, sold out). */
-    private val SIGNED_KINDS = setOf("category", "menuItem", "outlet", "rules", "itemStatus", "recipe")
+    private val SIGNED_KINDS = setOf("category", "menuItem", "outlet", "rules", "itemStatus", "recipe") + Store.SETTING_KINDS
 
     /**
      * A menu or header edit refused for want of a PIN (made offline, say, by
@@ -264,7 +264,8 @@ object SyncEngine {
      * Sales are never undone this way; only these shared settings.
      */
     private fun revert(c: Context, me: Cloud.Me, kind: String, id: String, reason: String, server: JSONObject?) {
-        val name = Store.record(c, kind, id)?.data?.optString("name")?.takeIf { it.isNotBlank() } ?: "$kind $id"
+        val name = Store.record(c, kind, id)?.data?.optString("name")?.takeIf { it.isNotBlank() }
+            ?: Shared.Group.values().find { kind in it.kinds }?.let { c.getString(it.title) } ?: "$kind $id"
         if (server != null) applyRecord(c, me, server, forceClean = true) else Store.deleteRow(c, kind, id)
         Store.noteProblem(c, c.getString(R.string.reverted_menu, name, reason))
     }

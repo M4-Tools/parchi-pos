@@ -133,7 +133,8 @@ class CloudActivity : ParchiActivity() {
         list.removeAllViews()
         val menu = Store.get(this, "cloud.menuChoice") == "ask"
         val header = Store.get(this, "cloud.headerChoice") == "ask"
-        findViewById<View>(R.id.choiceCard).visibility = if (menu || header) View.VISIBLE else View.GONE
+        val shared = Shared.asks(this)
+        findViewById<View>(R.id.choiceCard).visibility = if (menu || header || shared.isNotEmpty()) View.VISIBLE else View.GONE
         if (menu) addChoice(list, getString(R.string.choice_menu), getString(R.string.btn_upload_menu), { askPin { s, k ->
             CloudSetup.uploadMenu(this, s, k)
             toast(getString(R.string.menu_uploaded, s.name))
@@ -142,9 +143,18 @@ class CloudActivity : ParchiActivity() {
             CloudSetup.uploadHeader(this, s, k)
             toast(getString(R.string.header_uploaded, s.name))
         } }, { CloudSetup.skipHeader(this); render() })
+        for ((g, ask) in shared) {
+            val what = getString(g.title)
+            val choose = ask == Shared.Ask.CHOOSE
+            addChoice(list, getString(if (choose) R.string.shared_choose else R.string.shared_offer, what),
+                getString(if (choose) R.string.btn_shared_mine else R.string.btn_shared_share),
+                { Manager.unlock(this, g.roles) { Shared.upload(this, g); toast(getString(R.string.shared_done, what)); render(); SyncEngine.kick(this) } },
+                { if (choose) Shared.keepOutlets(this, g) else Shared.notNow(this, g); render() },
+                if (choose) R.string.btn_shared_outlets else R.string.btn_not_now)
+        }
     }
 
-    private fun addChoice(list: LinearLayout, text: String, action: String, onYes: () -> Unit, onNo: (() -> Unit)?) {
+    private fun addChoice(list: LinearLayout, text: String, action: String, onYes: () -> Unit, onNo: (() -> Unit)?, no: Int = R.string.btn_not_now) {
         list.addView(TextView(this).apply {
             this.text = text
             Type.size(this, Type.Role.BODY)
@@ -159,7 +169,7 @@ class CloudActivity : ParchiActivity() {
             setOnClickListener { onYes() }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
         if (onNo != null) list.addView(Button(this).apply {
-            this.text = getString(R.string.btn_not_now)
+            this.text = getString(no)
             isAllCaps = false
             setTextColor(getColor(R.color.ink))
             setBackgroundResource(R.drawable.btn_secondary)

@@ -306,7 +306,9 @@ object Store {
      * counts, suppliers and their payments, the till, KOT times. They go up like expenses.
      */
     val STOCK_KINDS = listOf("stockItem", "recipe", "production", "purchase", "stockCount", "supplier", "supplierPayment", "till", "kotStatus")
-    private val STOCK_SQL = STOCK_KINDS.joinToString(",") { "'$it'" }
+    /** The outlet's shared settings beyond its own record ([Shared]). */
+    val SETTING_KINDS = listOf("offer", "logo", "payoutListings", "packingRules", "payoutTerms")
+    private val STOCK_SQL = (STOCK_KINDS + SETTING_KINDS).joinToString(",") { "'$it'" }
 
     fun outbox(c: Context, limit: Int): List<Raw> {
         val out = ArrayList<Raw>()

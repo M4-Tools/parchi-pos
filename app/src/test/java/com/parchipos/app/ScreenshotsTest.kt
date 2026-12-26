@@ -267,6 +267,15 @@ class ScreenshotsTest {
         shot("${prefix}10-menu", Robolectric.buildActivity(MenuActivity::class.java).setup().get())
         shot("${prefix}11-settings", Robolectric.buildActivity(SettingsActivity::class.java).setup().get())
         shot("${prefix}12-cloud", Robolectric.buildActivity(CloudActivity::class.java).setup().get())
+        // Offers only here, and a legal name that isn't the outlet's: one to share, one to choose.
+        Offers.saveLocal(c, listOf(Offers.Offer("of_1", "Free brownie", "itm_b", null, 399.0, null, true)))
+        Prefs.saveGst(c, Prefs.localShop(c).copy(legalName = "Punjabi Rasoi Foods"))
+        val outlet = Store.record(c, "outlet", me.outletId) ?: Store.Rec("outlet", me.outletId, JSONObject().put("name", "Main"), outletId = me.outletId)
+        val header = JSONObject(outlet.data.optJSONObject("header")?.toString() ?: "{}").put("legalName", "Other Foods")
+        Store.saveRecord(c, outlet.copy(data = JSONObject(outlet.data.toString()).put("header", header), dirty = false))
+        Store.saveRecord(c, Store.Rec("staff", "usr_1", JSONObject().put("name", "Asha").put("role", "owner").put("active", true)
+            .put("outletIds", JSONArray()).put("pinSalt", "00").put("pinVerifier", "00"), seq = 1))
+        shotFull("${prefix}12b-cloud-choices", Robolectric.buildActivity(CloudActivity::class.java).setup().get())
     }
 
     /**

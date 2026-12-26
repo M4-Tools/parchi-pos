@@ -96,8 +96,12 @@ class PayoutsActivity : Activity() {
             addView(text(termsLine(terms), 14f, R.color.ink_soft))
             // Grow Maxx (ads): one tap on or off; every week's expected payout follows.
             if (terms.adsPct > 0) addView(button(getString(if (terms.adsOn) R.string.ads_switch_on else R.string.ads_switch_off, pct(terms.adsPct))) {
-                Payouts.setTerms(this@PayoutsActivity, account, Payouts.dayKey(System.currentTimeMillis()).let { if (terms.adsOn) terms.adsStopped(it) else terms.adsStarted(it) })
-                render()
+                Shared.edit(this@PayoutsActivity, Shared.Group.PAYOUTS) {
+                    val today = Payouts.dayKey(System.currentTimeMillis())
+                    val t = Payouts.terms(this@PayoutsActivity, account)
+                    Payouts.setTerms(this@PayoutsActivity, account, if (t.adsOn) t.adsStopped(today) else t.adsStarted(today))
+                    render()
+                }
             })
             addView(button(getString(R.string.btn_edit_terms)) { editTerms() })
         }
@@ -361,14 +365,26 @@ class PayoutsActivity : Activity() {
                 platformGstPct = v[7], feesOnGstPct = v[8], adsPct = v[9], adsOn = t.adsOn, adsFrom = from, adsPast = t.adsPast,
             )
             val today = Payouts.dayKey(System.currentTimeMillis())
-            Payouts.setTerms(this, account, when {
+            val new = when {
                 !adsOn.isChecked -> edited.adsStopped(today)
                 // On again after a break without a start day: from today, not over the break.
                 !t.adsOn && from.isEmpty() && t.adsPast.isNotEmpty() -> edited.adsStarted(today)
                 else -> edited.copy(adsOn = true)
-            })
-            d.dismiss()
-            render()
+            }
+            if (new == t) { d.dismiss(); return@setOnClickListener }
+            fun save(from: String?) = Shared.edit(this, Shared.Group.PAYOUTS) { Payouts.setTerms(this, account, new, from); d.dismiss(); render() }
+            // From when: a new rate leaves past weeks alone; a wrong one is put right for them too.
+            val had = Payouts.versions(this, account)
+            val week = Payouts.weekStartOf(System.currentTimeMillis(), t)
+            val thisWeek = Payouts.dayKey(week)
+            if (had.isEmpty() || had.last().from >= thisWeek || Payouts.weeks(this, account).none { it.start < week }) { save(null); return@setOnClickListener }
+            val since = had.last().from.takeIf { it != Payouts.FROM_START }
+            AlertDialog.Builder(this).setTitle(R.string.terms_from_title)
+                .setItems(arrayOf(getString(R.string.terms_from_week, short(week)),
+                    if (since == null) getString(R.string.terms_from_all) else getString(R.string.terms_from_since, "${since.takeLast(2)}/${since.substring(4, 6)}/${since.take(4)}"))) { _, i ->
+                    save(if (i == 0) thisWeek else null)
+                }
+                .setNegativeButton(android.R.string.cancel, null).show()
         }
     }
 
@@ -405,8 +421,7 @@ class PayoutsActivity : Activity() {
             .setNegativeButton(android.R.string.cancel, null)
         if (old != null) b.setNeutralButton(R.string.btn_delete) { _, _ ->
             // Its orders stay; they count towards the first listing left (or the platform).
-            Payouts.setListings(this, channel, list.filterNot { it.id == old.id })
-            render()
+            Shared.edit(this, Shared.Group.PAYOUTS) { Payouts.setListings(this, channel, list.filterNot { it.id == old.id }); render() }
         }
         val d = b.create()
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
@@ -417,9 +432,7 @@ class PayoutsActivity : Activity() {
             if (n.isEmpty()) { name.error = getString(R.string.err_name); return@setOnClickListener }
             if (old != null) list[list.indexOfFirst { it.id == old.id }] = old.copy(name = n)
             else list.add(Payouts.Listing("l" + java.util.UUID.randomUUID().toString().replace("-", "").take(10), n))
-            Payouts.setListings(this, channel, list)
-            d.dismiss()
-            render()
+            Shared.edit(this, Shared.Group.PAYOUTS) { Payouts.setListings(this, channel, list); d.dismiss(); render() }
         }
     }
 
@@ -451,17 +464,19 @@ class PayoutsActivity : Activity() {
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.btn_save, null)
             .setNegativeButton(android.R.string.cancel, null)
-        if (index != null) b.setNeutralButton(R.string.btn_delete) { _, _ -> rules.removeAt(index); Payouts.setPackingRules(this, rules); render() }
+        if (index != null) b.setNeutralButton(R.string.btn_delete) { _, _ -> Shared.edit(this, Shared.Group.PAYOUTS) { rules.removeAt(index); Payouts.setPackingRules(this, rules); render() } }
         val d = b.create()
         d.show()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val a = amount.text.toString().trim().toDoubleOrNull()
             if (a == null || a <= 0) { amount.error = getString(R.string.err_terms_value); return@setOnClickListener }
             val rule = Payouts.PackingRule(category.text.toString().trim(), Payouts.r2(a), group.checkedRadioButtonId == perItem.id)
-            if (index != null) rules[index] = rule else rules.add(rule)
-            Payouts.setPackingRules(this, rules)
-            d.dismiss()
-            render()
+            Shared.edit(this, Shared.Group.PAYOUTS) {
+                if (index != null) rules[index] = rule else rules.add(rule)
+                Payouts.setPackingRules(this, rules)
+                d.dismiss()
+                render()
+            }
         }
     }
 

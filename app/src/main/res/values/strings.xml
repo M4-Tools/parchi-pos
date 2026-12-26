@@ -270,6 +270,23 @@
     <string name="btn_upload_menu">Upload menu (manager PIN)</string>
     <string name="choice_header">The outlet has no bill header yet. Use this device\'s?</string>
     <string name="btn_upload_header">Upload bill header (manager PIN)</string>
+    <!-- Settings the whole outlet shares (Shared.kt): %1$s is one of the four names below. -->
+    <string name="shared_offers">offers and free items</string>
+    <string name="shared_logo">bill logo</string>
+    <string name="shared_payouts">payout terms, listings and packing charges</string>
+    <string name="shared_gst">GST details</string>
+    <string name="shared_offer">Only on this device: %1$s. Share with every device of the outlet?</string>
+    <string name="shared_choose">This device and the outlet don\'t match: %1$s. Which should be kept? This device uses its own until you choose.</string>
+    <string name="shared_choose_first">Saved on this device only. First choose which to keep in Settings → Parchi Cloud: %1$s</string>
+    <string name="shared_done">Shared with the outlet: %1$s</string>
+    <string name="shared_waiting">Some settings need a choice: tap to see</string>
+    <string name="btn_shared_share">Share with the outlet (PIN)</string>
+    <string name="btn_shared_mine">Use this device\'s everywhere (PIN)</string>
+    <string name="btn_shared_outlets">Keep the outlet\'s</string>
+    <string name="terms_from_title">From when do these terms apply?</string>
+    <string name="terms_from_week">From this week (%1$s): past weeks stay as they were</string>
+    <string name="terms_from_all">Past weeks too: the old terms were wrong</string>
+    <string name="terms_from_since">All weeks since %1$s: the terms since then were wrong</string>
     <string name="btn_not_now">Not now</string>
     <string name="title_pin">Manager PIN</string>
     <string name="hint_pin">Owner or manager PIN</string>
