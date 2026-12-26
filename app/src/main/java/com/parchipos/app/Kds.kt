@@ -40,6 +40,13 @@ object Kds {
         /** Minutes from the KOT to ready, or to [now] while it is still being made. */
         fun minutes(now: Long): Double = ((readyAt ?: now) - sentAt) / 60_000.0
         val done: Boolean get() = status == READY
+
+        /**
+         * Took longer than [target] minutes, or is still being made and already past it. One from an
+         * earlier day never marked ready isn't counted: nobody knows when it went out.
+         */
+        fun late(target: Int, now: Long): Boolean =
+            if (readyAt != null) minutes(now) > target else Bom.dayOf(sentAt) == Bom.dayOf(now) && minutes(now) > target
     }
 
     fun target(c: Context): Int = Prefs.p(c).getInt("kds.target", DEF_TARGET_MIN)
@@ -109,13 +116,14 @@ object Kds {
         val time = SimpleDateFormat("HH:mm", Locale.US)
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val target = target(c)
+        val now = Cloud.now(c)
         val sb = StringBuilder("date,kot,type,sent,started,ready,minutes,status,late,items\n")
         var d = from
         while (d <= to) {
             for (t in tickets(c, d)) {
                 val mins = t.readyAt?.let { Math.round(t.minutes(it) * 10) / 10.0 }
                 sb.append(listOf(date.format(Date(t.sentAt)), t.label, t.how, time.format(Date(t.sentAt)), t.startedAt?.let { time.format(Date(it)) } ?: "",
-                    t.readyAt?.let { time.format(Date(it)) } ?: "", mins?.toString() ?: "", t.status, if (mins != null && mins > target) "LATE" else "",
+                    t.readyAt?.let { time.format(Date(it)) } ?: "", mins?.toString() ?: "", t.status, if (t.late(target, now)) "LATE" else "",
                     t.lines.joinToString("; ") { "${it.second} x ${it.first}" }).joinToString(",") { Sales.csvCell(it) }).append('\n')
             }
             d = Reports.nextDay(d)

@@ -54,6 +54,9 @@ object Till {
         return Cash(bills.sumOf { it.paidCash }, dues.sumOf { it.amount }, spent.sumOf { it.amount }, Suppliers.cashPaid(c, day))
     }
 
+    /** The one figure for the cash that should be in the drawer on [day]: as it stood at closing, once closed. */
+    fun drawer(c: Context, day: String): Double = get(c, day).let { it?.expectedAtClose ?: cash(c, day).expected(it?.opening ?: 0.0) }
+
     private fun save(c: Context, day: String, s: Session) {
         val d = JSONObject().put("day", day).put("openedAt", s.openedAt).put("opening", Protocol.paise(s.opening)).put("openedBy", s.openedBy)
             .put("closedAt", s.closedAt ?: JSONObject.NULL).put("counted", s.counted?.let { Protocol.paise(it) } ?: JSONObject.NULL)

@@ -64,15 +64,28 @@ object Payouts {
         val adsOn: Boolean = false,
         /** The first day ads are charged, yyyyMMdd; orders before it never are. Blank: from the start. */
         val adsFrom: String = "",
+        /** Earlier runs of the ads, each ended by switching them off: their orders still pay for ads. */
+        val adsPast: List<AdRun> = emptyList(),
     ) {
         /** Whether an order on [day] (yyyyMMdd) pays for ads. */
-        fun adsOnDay(day: String): Boolean = adsOn && adsPct > 0 && (adsFrom.isBlank() || day >= adsFrom)
+        fun adsOnDay(day: String): Boolean = adsPct > 0 && (adsOn && day >= adsFrom || adsPast.any { day in it.from..it.to })
+
+        /** Ads switched off on [today]: the days before it stay charged, today and later aren't. */
+        fun adsStopped(today: String): Terms {
+            if (!adsOn) return this
+            val last = Payouts.dayBefore(today)
+            return copy(adsOn = false, adsFrom = "", adsPast = if (adsFrom <= last) adsPast + AdRun(adsFrom, last) else adsPast)
+        }
+
+        /** Ads switched on on [today], or from a later start day already set: never for days gone by. */
+        fun adsStarted(today: String): Terms = if (adsOn) this else copy(adsOn = true, adsFrom = maxOf(adsFrom, today))
 
         fun toJson(): JSONObject = JSONObject()
             .put("commissionPct", commissionPct).put("commissionOnPacking", commissionOnPacking)
             .put("feePct", feePct).put("feePerOrder", feePerOrder).put("gstOnFeesPct", gstOnFeesPct)
             .put("tdsPct", tdsPct).put("platformGstPct", platformGstPct).put("restaurantDiscountSharePct", restaurantDiscountSharePct)
             .put("feesOnGstPct", feesOnGstPct).put("adsPct", adsPct).put("adsOn", adsOn).put("adsFrom", adsFrom)
+            .put("adsPast", org.json.JSONArray().apply { adsPast.forEach { put(JSONObject().put("from", it.from).put("to", it.to)) } })
             .put("weekStart", weekStart).put("payoutAfterDays", payoutAfterDays)
 
         companion object {
@@ -87,10 +100,14 @@ object Payouts {
                     payoutAfterDays = o.optInt("payoutAfterDays", 10).coerceIn(0, 60),
                     feesOnGstPct = d("feesOnGstPct", 0.0), adsPct = d("adsPct", 0.0), adsOn = o.optBoolean("adsOn", false),
                     adsFrom = o.optString("adsFrom", "").filter { it.isDigit() }.take(8),
+                    adsPast = o.optJSONArray("adsPast")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { AdRun(it.optString("from"), it.optString("to")) } }.orEmpty(),
                 )
             }
         }
     }
+
+    /** Days the ads ran, yyyyMMdd, both included; [from] blank: from the start. */
+    data class AdRun(val from: String, val to: String)
 
     /** One order's money, as the platform's statement shows it. */
     data class Breakdown(
@@ -178,6 +195,11 @@ object Payouts {
     }
 
     fun dayKey(t: Long): String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(t))
+
+    fun dayBefore(day: String): String {
+        val f = SimpleDateFormat("yyyyMMdd", Locale.US)
+        return f.format(Date(addDays(f.parse(day)!!.time, -1)))
+    }
 
     private fun addDays(t: Long, n: Int): Long = Calendar.getInstance().apply { timeInMillis = t; add(Calendar.DAY_OF_MONTH, n) }.timeInMillis
 

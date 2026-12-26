@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "about": "merge(kind, a, b) must equal `expected`, and merge(kind, b, a) must too. Only updatedAt, fieldTimes and data are compared.",
   "cases": [
     {
@@ -763,6 +763,167 @@
           "reason": "EXPIRED",
           "voided": true,
           "voidReason": "counted twice"
+        }
+      }
+    },
+    {
+      "name": "customer's number added on one phone, items changed later on another: both survive",
+      "kind": "bill",
+      "a": {
+        "updatedAt": 3000,
+        "byDevice": "dev_A",
+        "fieldTimes": {
+          "void": 1000,
+          "payment": 3000,
+          "date": 1000,
+          "content": 1000
+        },
+        "data": {
+          "billNo": "261127-A020",
+          "token": 20,
+          "letter": "A",
+          "day": "20261127",
+          "time": 1000,
+          "payment": "CASH",
+          "customer": "Asha",
+          "customerPhone": "9812345678",
+          "lines": [
+            {
+              "name": "Tea",
+              "price": 1000,
+              "qty": 1
+            }
+          ]
+        }
+      },
+      "b": {
+        "updatedAt": 4000,
+        "byDevice": "dev_B",
+        "fieldTimes": {
+          "void": 1000,
+          "payment": 1000,
+          "date": 1000,
+          "content": 4000
+        },
+        "data": {
+          "billNo": "261127-A020",
+          "token": 20,
+          "letter": "A",
+          "day": "20261127",
+          "time": 1000,
+          "payment": "CASH",
+          "lines": [
+            {
+              "name": "Tea",
+              "price": 1000,
+              "qty": 2
+            }
+          ]
+        }
+      },
+      "expected": {
+        "updatedAt": 4000,
+        "fieldTimes": {
+          "void": 1000,
+          "payment": 3000,
+          "date": 1000,
+          "content": 4000
+        },
+        "data": {
+          "billNo": "261127-A020",
+          "token": 20,
+          "letter": "A",
+          "day": "20261127",
+          "time": 1000,
+          "payment": "CASH",
+          "customer": "Asha",
+          "customerPhone": "9812345678",
+          "lines": [
+            {
+              "name": "Tea",
+              "price": 1000,
+              "qty": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a number cleared after it was typed stays cleared",
+      "kind": "bill",
+      "a": {
+        "updatedAt": 2000,
+        "byDevice": "dev_A",
+        "fieldTimes": {
+          "void": 1000,
+          "payment": 2000,
+          "date": 1000,
+          "content": 1000
+        },
+        "data": {
+          "billNo": "261127-A020",
+          "token": 20,
+          "letter": "A",
+          "day": "20261127",
+          "time": 1000,
+          "payment": "CASH",
+          "customerPhone": "9812345678",
+          "lines": [
+            {
+              "name": "Tea",
+              "price": 1000,
+              "qty": 1
+            }
+          ]
+        }
+      },
+      "b": {
+        "updatedAt": 3000,
+        "byDevice": "dev_B",
+        "fieldTimes": {
+          "void": 1000,
+          "payment": 3000,
+          "date": 1000,
+          "content": 1000
+        },
+        "data": {
+          "billNo": "261127-A020",
+          "token": 20,
+          "letter": "A",
+          "day": "20261127",
+          "time": 1000,
+          "payment": "CASH",
+          "lines": [
+            {
+              "name": "Tea",
+              "price": 1000,
+              "qty": 1
+            }
+          ]
+        }
+      },
+      "expected": {
+        "updatedAt": 3000,
+        "fieldTimes": {
+          "void": 1000,
+          "payment": 3000,
+          "date": 1000,
+          "content": 1000
+        },
+        "data": {
+          "billNo": "261127-A020",
+          "token": 20,
+          "letter": "A",
+          "day": "20261127",
+          "time": 1000,
+          "payment": "CASH",
+          "lines": [
+            {
+              "name": "Tea",
+              "price": 1000,
+              "qty": 1
+            }
+          ]
         }
       }
     }

@@ -96,7 +96,7 @@ class PayoutsActivity : Activity() {
             addView(text(termsLine(terms), 14f, R.color.ink_soft))
             // Grow Maxx (ads): one tap on or off; every week's expected payout follows.
             if (terms.adsPct > 0) addView(button(getString(if (terms.adsOn) R.string.ads_switch_on else R.string.ads_switch_off, pct(terms.adsPct))) {
-                Payouts.setTerms(this@PayoutsActivity, account, terms.copy(adsOn = !terms.adsOn))
+                Payouts.setTerms(this@PayoutsActivity, account, Payouts.dayKey(System.currentTimeMillis()).let { if (terms.adsOn) terms.adsStopped(it) else terms.adsStarted(it) })
                 render()
             })
             addView(button(getString(R.string.btn_edit_terms)) { editTerms() })
@@ -355,11 +355,18 @@ class PayoutsActivity : Activity() {
             if (from.isNotEmpty() && (from.length != 8 || from.substring(4, 6).toInt() !in 1..12 || from.takeLast(2).toInt() !in 1..31)) {
                 adsFrom.error = getString(R.string.err_ads_from); return@setOnClickListener
             }
-            Payouts.setTerms(this, account, Payouts.Terms(
+            val edited = Payouts.Terms(
                 commissionPct = v[0], commissionOnPacking = onPacking.isChecked, gstOnFeesPct = v[1], feePct = v[2], feePerOrder = v[3],
                 tdsPct = v[4], restaurantDiscountSharePct = v[5], weekStart = weekStart, payoutAfterDays = v[6].toInt(),
-                platformGstPct = v[7], feesOnGstPct = v[8], adsPct = v[9], adsOn = adsOn.isChecked, adsFrom = from,
-            ))
+                platformGstPct = v[7], feesOnGstPct = v[8], adsPct = v[9], adsOn = t.adsOn, adsFrom = from, adsPast = t.adsPast,
+            )
+            val today = Payouts.dayKey(System.currentTimeMillis())
+            Payouts.setTerms(this, account, when {
+                !adsOn.isChecked -> edited.adsStopped(today)
+                // On again after a break without a start day: from today, not over the break.
+                !t.adsOn && from.isEmpty() && t.adsPast.isNotEmpty() -> edited.adsStarted(today)
+                else -> edited.copy(adsOn = true)
+            })
             d.dismiss()
             render()
         }

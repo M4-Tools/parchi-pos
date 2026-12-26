@@ -8,7 +8,9 @@ import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.Button
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -93,6 +95,25 @@ object Manager {
             onOk(Approval(rule, staff, key, Cloud.now(a)))
         }
     }
+
+    /** The till rules keep the totals for an owner or manager, and none is unlocked. */
+    fun totalsHidden(c: Context): Boolean = Rules.needsPin(c, Rules.STAFF_SEES_TOTALS) && current(c) == null
+
+    /** What a screen of totals shows instead while [totalsHidden]: why, and the way in. */
+    fun lockedPanel(a: Activity, onOpen: () -> Unit): View = LinearLayout(a).apply {
+        val gap = (16 * a.resources.displayMetrics.density).toInt()
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, gap, 0, 0)
+        addView(TextView(a).apply { text = a.getString(R.string.needs_manager_body, actionName(a, Rules.STAFF_SEES_TOTALS)); Type.size(this, Type.Role.TITLE); setTextColor(a.getColor(R.color.ink_soft)) })
+        addView(Button(a).apply {
+            text = a.getString(R.string.btn_unlock); isAllCaps = false
+            setTextColor(a.getColor(R.color.on_accent)); setBackgroundResource(R.drawable.btn_primary)
+            setOnClickListener { unlock(a) { onOpen() } }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 3 * gap).apply { topMargin = gap })
+    }
+
+    /** Customers' names and numbers leave the phone only with an owner's or manager's PIN, where the outlet has them. */
+    fun forContacts(a: Activity, onOk: () -> Unit) = if (available(a)) unlock(a) { onOk() } else onOk()
 
     /** Who may change a price: owners, or managers where the outlet has no owner with a PIN. */
     fun priceRoles(c: Context): Set<String> = if (CloudSetup.staff(c).any { it.role == "owner" }) OWNERS else MANAGERS

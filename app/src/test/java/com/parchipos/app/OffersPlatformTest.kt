@@ -1,5 +1,8 @@
 package com.parchipos.app
 
+import java.util.Locale
+import java.text.SimpleDateFormat
+import org.json.JSONObject
 import android.content.Context
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -130,5 +133,33 @@ class OffersPlatformTest {
         assertFalse(zomato.copy(adsOn = false).adsOnDay("20261130"))
         val t = Payouts.Terms.from(zomato.toJson())
         assertEquals(zomato, t)
+    }
+
+    @Test fun switchingAdsOffOrOnNeverChangesDaysGoneBy() {
+        val off = zomato.adsStopped("20261210")
+        assertTrue("before the switch", off.adsOnDay("20261124") && off.adsOnDay("20261209"))
+        assertFalse("from the day it was switched", off.adsOnDay("20261210") || off.adsOnDay("20270101"))
+        assertFalse("before they ever ran", off.adsOnDay("20261123"))
+        val on = off.adsStarted("20261220")
+        assertTrue(on.adsOnDay("20261209") && on.adsOnDay("20261220") && on.adsOnDay("20270101"))
+        assertFalse("the break stays free of ads", on.adsOnDay("20261210") || on.adsOnDay("20261219"))
+        assertEquals("kept when saved", on, Payouts.Terms.from(JSONObject(on.toJson().toString())))
+        // Switched off and on again within a day: as if nothing happened.
+        val back = zomato.adsStopped("20261210").adsStarted("20261210")
+        for (d in listOf("20261123", "20261124", "20261209", "20261210", "20261211")) assertEquals(d, zomato.adsOnDay(d), back.adsOnDay(d))
+        // Off before their start day: they never ran.
+        assertTrue(zomato.adsStopped("20261124").adsPast.isEmpty())
+    }
+
+    @Test fun aPastWeeksPayoutStaysTheSameAfterAdsAreSwitchedOff() {
+        val at = SimpleDateFormat("yyyyMMdd HH", Locale.US)
+        fun order(day: String) = Sale(id = day, token = 1, time = at.parse("$day 13")!!.time, payment = "ONLINE", customer = "", uid = day, channel = "ZOMATO",
+            lines = listOf(SaleLine("Waffle", 400.0, 1)))
+        val sales = listOf(order("20261130"), order("20261215"))
+        fun weeks(t: Payouts.Terms) = Payouts.weeks(Payouts.Account("ZOMATO"), sales, t, emptyMap()).sortedBy { it.start }.map { it.expected.payout }
+        val (before, during) = weeks(zomato)
+        val (past, later) = weeks(zomato.adsStopped("20261210"))
+        assertEquals(before, past, 0.0)
+        assertTrue("no ads after the switch", later > during)
     }
 }

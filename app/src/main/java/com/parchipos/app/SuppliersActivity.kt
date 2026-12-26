@@ -159,6 +159,7 @@ class SuppliersActivity : ParchiActivity() {
             val n = name.text.toString().trim()
             if (n.isEmpty()) { name.error = getString(R.string.label_supplier_name); return@setOnClickListener }
             if (Suppliers.all(this, includeOff = true).any { it.id != s?.id && it.name.equals(n, ignoreCase = true) }) { name.error = getString(R.string.supplier_name_taken); return@setOnClickListener }
+            if (!Suppliers.gstinOk(gstin.text.toString())) { gstin.error = getString(R.string.err_supplier_gstin); gstin.requestFocus(); return@setOnClickListener }
             Suppliers.saveSupplier(this, Suppliers.Supplier(s?.id ?: "", n, phone.text.toString(), gstin.text.toString(), address.text.toString(),
                 opening.text.toString().trim().toDoubleOrNull() ?: 0.0, s?.active ?: true, s?.note ?: ""))
             d.dismiss(); render()

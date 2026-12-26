@@ -519,7 +519,6 @@
     <string name="expense_voided">Expense voided</string>
     <string name="expense_never_edited">Expenses aren\'t edited: a wrong one is voided and recorded again.</string>
     <!-- The day's summary rows in Sales: a label, its figure on the right. -->
-    <string name="sum_cash_in_hand">Cash in hand</string>
     <string name="sum_spent">Spent</string>
     <string name="sum_after_expenses">Sales after expenses</string>
     <string name="sum_type">%1$s (%2$d)</string>
@@ -1083,6 +1082,9 @@
     <string name="till_dues">Dues collected in cash</string>
     <string name="till_expenses">Cash expenses</string>
     <string name="till_suppliers">Paid to suppliers in cash</string>
+    <string name="sum_cash_in_hand">Cash in hand</string>
+    <string name="till_closed_hidden">Till closed. A manager can see how it compares.</string>
+    <string name="err_supplier_gstin">A GSTIN is 15 letters and digits</string>
     <string name="till_expected">Should be in the drawer</string>
     <string name="till_counted">Counted %1$s</string>
     <string name="till_matches">✓ matches</string>

@@ -42,7 +42,9 @@ object Summary {
      * [sales] are the day's bills, voided ones included; [receipts] may be all
      * of them, and only those on [dayMillis]'s date are counted.
      */
-    fun text(shopName: String, dayMillis: Long, sales: List<Sale>, receipts: List<Receipt>, expenses: List<Expenses.Expense> = emptyList(), wastage: List<Wastage.Entry> = emptyList()): String {
+    fun text(shopName: String, dayMillis: Long, sales: List<Sale>, receipts: List<Receipt>, expenses: List<Expenses.Expense> = emptyList(), wastage: List<Wastage.Entry> = emptyList(),
+        /** The day's opening cash, the cash paid to suppliers, and what [Till.drawer] says should be there. */
+        opening: Double = 0.0, suppliers: Double = 0.0, drawer: Double? = null): String {
         val dayKey = key(dayMillis)
         val mine = sales.filter { it.day == dayKey }
         val live = mine.filterNot { it.voided }
@@ -86,7 +88,9 @@ object Summary {
             if (spent.count > 0) {
                 append("Expenses: ${rs(spent.all)}" + (if (spent.cash != spent.all) " (cash ${rs(spent.cash)})" else "") + "\n")
             }
-            val cashIn = live.sumOf { it.paidCash } +collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
+            if (opening > 0) append("Opening cash: ${rs(opening)}\n")
+            if (suppliers > 0) append("Paid to suppliers in cash: ${rs(suppliers)}\n")
+            val cashIn = drawer ?: opening - suppliers + live.sumOf { it.paidCash } + collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
             append("Cash in hand: ${rs(cashIn)}\n")
             if (spent.count > 0) append("Sales after expenses: ${rs(live.sumOf { it.total } - spent.all)}\n")
             if (live.isNotEmpty()) {

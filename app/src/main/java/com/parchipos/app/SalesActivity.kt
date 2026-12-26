@@ -80,10 +80,10 @@ class SalesActivity : ParchiActivity() {
             finish()
         }
         findViewById<Button>(R.id.btnExportDay).setOnClickListener {
-            export(Sales.toCsv(sales), "sales-${fileDay()}.csv")
+            Manager.approve(this, Rules.STAFF_SEES_TOTALS) { export(Sales.toCsv(sales), "sales-${fileDay()}.csv") }
         }
         findViewById<Button>(R.id.btnExportAll).setOnClickListener {
-            export(Sales.toCsv(Sales.all(this)), "sales-all-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv")
+            Manager.approve(this, Rules.STAFF_SEES_TOTALS) { export(Sales.toCsv(Sales.all(this)), "sales-all-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv") }
         }
         // Every wastage entry, voided ones marked, for the dashboard to cost: wastage-<date>.csv.
         findViewById<Button>(R.id.btnExportWastage).setOnClickListener {
@@ -131,7 +131,7 @@ class SalesActivity : ParchiActivity() {
 
         val live = sales.filterNot { it.voided }
         // The till rules may keep the day's totals for managers; the bills themselves always show.
-        val hideTotals = Rules.needsPin(this, Rules.STAFF_SEES_TOTALS) && Manager.current(this) == null
+        val hideTotals = Manager.totalsHidden(this)
         dayTotal.setOnClickListener(if (hideTotals) View.OnClickListener { Manager.unlock(this) { load(kick = false) } } else null)
         dayTotal.isClickable = hideTotals
         Type.style(dayTotal, if (hideTotals) Type.Role.TITLE else Type.Role.FIGURE)
@@ -159,10 +159,11 @@ class SalesActivity : ParchiActivity() {
         // Expenses (plan §16): cash ones come out of the drawer.
         val expenses = Expenses.forDay(this, dayKey)
         val spent = Expenses.totals(expenses)
-        val cashInHand = cash + collected.filter { it.mode == "CASH" }.sumOf { it.amount } - spent.cash
+        // The same figure as the till's own card, below.
+        val cashInHand = Till.drawer(this, dayKey)
         renderExpenses(expenses, spent)
         renderWastage(Wastage.forDay(this, dayKey))
-        renderTill(dayKey)
+        renderTill(dayKey, hideTotals)
         renderPayTiles(listOf(
             getString(R.string.pay_cash) to cash, getString(R.string.pay_upi) to upi,
         ) + (if (credit > 0) listOf(getString(R.string.pay_credit) to credit) else emptyList())
@@ -174,7 +175,7 @@ class SalesActivity : ParchiActivity() {
         renderSummary(listOf(
             // What the drawer should hold, and what the day made after spending.
             listOfNotNull(
-                if (cash > 0 || collected.isNotEmpty() || spent.cash > 0) Row(getString(R.string.sum_cash_in_hand), rs(cashInHand), strong = true) else null,
+                if (cashInHand != 0.0 || cash > 0 || spent.cash > 0) Row(getString(R.string.sum_cash_in_hand), rs(cashInHand), strong = true) else null,
                 if (spent.count > 0) Row(getString(R.string.sum_spent), rs(spent.all)) else null,
                 if (spent.count > 0) Row(getString(R.string.sum_after_expenses), rs(live.sumOf { it.total } - spent.all), strong = true) else null,
             ),
@@ -493,7 +494,8 @@ class SalesActivity : ParchiActivity() {
         // Read again rather than trusting the list on screen, so a void made a
         // moment ago (here or synced from another phone) is always reflected.
         val dayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
-        val text = Summary.text(shopName, day.timeInMillis, Sales.forDay(this, dayKey), Ledger.receipts(this), Expenses.forDay(this, dayKey), Wastage.forDay(this, dayKey))
+        val text = Summary.text(shopName, day.timeInMillis, Sales.forDay(this, dayKey), Ledger.receipts(this), Expenses.forDay(this, dayKey), Wastage.forDay(this, dayKey),
+            opening = Till.get(this, dayKey)?.opening ?: 0.0, suppliers = Till.cash(this, dayKey).suppliers, drawer = Till.drawer(this, dayKey))
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         startActivity(Intent.createChooser(send, getString(R.string.btn_share_summary)))
     }
@@ -551,7 +553,8 @@ class SalesActivity : ParchiActivity() {
      * The outlet's till for the day ([Till]): open it with the cash in the drawer, close
      * it with the cash counted; expected and the difference show once it is closed.
      */
-    private fun renderTill(dayKey: String) {
+    /** [hidden]: whether it is open, and opening and closing it; the day's cash stays with the manager. */
+    private fun renderTill(dayKey: String, hidden: Boolean) {
         val card = findViewById<LinearLayout>(R.id.tillCard)
         card.removeAllViews()
         val s = Till.get(this, dayKey)
@@ -564,8 +567,8 @@ class SalesActivity : ParchiActivity() {
             addView(text(when { s == null -> getString(R.string.till_not_open); s.closed -> getString(R.string.till_closed_at, hm.format(Date(s.closedAt!!))); else -> getString(R.string.till_open_since, hm.format(Date(s.openedAt))) },
                 13f).apply { setTextColor(getColor(if (s == null) R.color.warn else if (s.closed) R.color.ok else R.color.accent)) })
         })
-        if (s != null) {
-            val expected = s.expectedAtClose ?: k.expected(s.opening)
+        if (s != null && !hidden) {
+            val expected = Till.drawer(this, dayKey)
             val rows = listOf(
                 getString(R.string.till_opening) to rs(s.opening),
                 getString(R.string.till_cash_sales) to "+" + rs(k.sales),
@@ -647,7 +650,7 @@ class SalesActivity : ParchiActivity() {
             tillWho { who ->
                 val s = Till.close(this, dayKey, a, who, note.text.toString())
                 val diff = s.difference ?: 0.0
-                toast(when { Math.abs(diff) < 0.5 -> getString(R.string.till_closed_ok); diff < 0 -> getString(R.string.till_closed_short, MainActivity.rs(-diff)); else -> getString(R.string.till_closed_over, MainActivity.rs(diff)) })
+                toast(when { Manager.totalsHidden(this) -> getString(R.string.till_closed_hidden); Math.abs(diff) < 0.5 -> getString(R.string.till_closed_ok); diff < 0 -> getString(R.string.till_closed_short, MainActivity.rs(-diff)); else -> getString(R.string.till_closed_over, MainActivity.rs(diff)) })
                 load()
             }
         }
