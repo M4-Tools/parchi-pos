@@ -52,7 +52,7 @@ and has nothing listening on a port.
    off to print the shop name as text instead. **Small print**, on by
    default, uses the printer's smaller font for shorter slips.
 4. **Menu**: the app starts with the TUB's × Scoops & Sips menu already
-   loaded: 73 items in 16 categories, copied from the boards. Items with
+   loaded: 79 items in 17 categories, copied from the printed menu. Items with
    sizes or flavours are one tile each. Adding or editing an item:
    - **Name**, then **Category**: type one, or tap one the menu already has.
    - **Price** on the number keypad. For sizes or flavours, tap
@@ -81,7 +81,7 @@ and has nothing listening on a port.
   room take a second line or a shorter label rather than cutting off.
 - **All** shows each category under its name, and the name of the category
   you're in stays at the top as you scroll.
-- Tap a tile to add it, and tap again for more. For momos, waffles, scoops,
+- Tap a tile to add it, and tap again for more. For momos, scoops,
   mojitos and similar items, the app shows each size or flavour as a big
   button with its price.
 - **Edit while billing:** tap a line in the cart to change its name, rate or

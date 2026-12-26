@@ -129,6 +129,17 @@ class StoreTest {
         assertEquals("Scoops", Menu.categories(c).first())
     }
 
+    @Test fun theStarterMenuReadsWholeAndSellsWafflesByTheSlice() {
+        val parsed = Menu.parseLines(Menu.DEFAULT_MENU)
+        assertEquals("every line is understood", 0, parsed.skipped)
+        assertEquals(79, parsed.items.size)
+        assertEquals("no item twice", parsed.items.size, parsed.items.map { it.name.lowercase() }.toSet().size)
+        val waffles = parsed.items.filter { it.category == "Waffles" }
+        assertEquals(17, waffles.size)
+        assertTrue("one price, no sizes", waffles.all { it.variants.isEmpty() })
+        assertEquals(149.0, waffles.first { it.name == "Kunafa Waffle" }.price, 0.0)
+    }
+
     @Test fun tokensCountPerPhone() {
         Sales.record(c, sale(1, letter = "A"))
         Sales.record(c, sale(2, letter = "A"))
